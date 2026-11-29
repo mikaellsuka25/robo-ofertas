@@ -66,10 +66,37 @@ function readUpload(name) {
   return fs.existsSync(file) ? fs.readFileSync(file).toString('base64') : null;
 }
 
+// Produto sem foto: tenta de novo na Shopee (no máximo a cada 30 min por produto)
+const retried = new Map();
+async function refreshProduct(product) {
+  const key = `${store.contas.current().id}:${product.id}`;
+  if (Date.now() - (retried.get(key) || 0) < 30 * 60000) return product;
+  retried.set(key, Date.now());
+  const [shopId, itemId] = String(product.item_key || '').split('.');
+  if (!shopId || !itemId) return product;
+  try {
+    const shopee = require('./shopee');
+    let node = await shopee.productById(shopId, itemId);
+    if (!node && product.title) {
+      const found = await shopee.searchOffers({ keyword: String(product.title).slice(0, 80), sortType: 1, limit: 30 });
+      node = found.find((n) => String(n.itemId) === itemId) || null;
+    }
+    if (!node || !node.imageUrl) return product;
+    db.prepare('UPDATE products SET image_url=?, rating=COALESCE(?,rating), sales=COALESCE(?,sales), commission=COALESCE(?,commission) WHERE id=?')
+      .run(node.imageUrl, Number(node.ratingStar) || null, Number(node.sales) || null, (Number(node.commissionRate) || 0) * 100 || null, product.id);
+    store.log('info', `Foto do produto encontrada: ${product.title}`);
+    return db.prepare('SELECT * FROM products WHERE id=?').get(product.id);
+  } catch (err) {
+    store.log('erro', `Dados do produto (nova tentativa): ${err.message}`);
+    return product;
+  }
+}
+
 async function buildMessage(item, automation) {
   const payload = parse(item.payload, {});
   const cfg = automation ? automation.cfg : {};
-  const product = item.product_id ? db.prepare('SELECT * FROM products WHERE id=?').get(item.product_id) : null;
+  let product = item.product_id ? db.prepare('SELECT * FROM products WHERE id=?').get(item.product_id) : null;
+  if (product && !product.image_url && !payload.preview_file && !payload.image_file && product.item_key) product = await refreshProduct(product);
   let text = payload.text;
   if (text == null && product) {
     const r = await render.renderProduct(product, {
