@@ -172,9 +172,9 @@ async function buildPreview(sock, text, card) {
   const matched = (card.url && urls.find((u) => u === card.url || u.startsWith(card.url))) || urls[0];
   if (!matched) return undefined;
   const preview = { 'canonical-url': matched, 'matched-text': matched, title: card.title || '', description: card.description || '' };
-  if (card.image) {
+  if (card.image || card.imageBase64) {
     try {
-      const buf = await imageBuffer({ url: card.image });
+      const buf = await imageBuffer(card.image ? { url: card.image } : { base64: card.imageBase64 });
       const { imageMessage } = await prepareWAMessageMedia({ image: buf }, { upload: sock.waUploadToServer, mediaTypeOverride: 'thumbnail-link' });
       preview.jpegThumbnail = imageMessage && imageMessage.jpegThumbnail ? Buffer.from(imageMessage.jpegThumbnail) : undefined;
       preview.highQualityThumbnail = imageMessage || undefined;
@@ -203,7 +203,7 @@ async function send(name, to, { text, image, preview = true, card, mentionAll = 
   } else {
     content = { text: text || '' };
     if (!preview) content.linkPreview = null;
-    else if (card && (card.title || card.image)) content.linkPreview = await buildPreview(sock, text, card);
+    else if (card && (card.title || card.image || card.imageBase64)) content.linkPreview = await buildPreview(sock, text, card);
     // sem card: o próprio WhatsApp tenta montar a prévia a partir do link
   }
   if (mentions) content.mentions = mentions;

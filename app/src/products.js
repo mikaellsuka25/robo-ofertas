@@ -26,14 +26,22 @@ function upsert(p, source) {
 const getProduct = (id) => db.prepare('SELECT * FROM products WHERE id=?').get(id);
 
 // Um link qualquer da Shopee → produto com link de afiliado
-async function fromLink(url, { source = 'direto', subId } = {}) {
+async function fromLink(url, { source = 'direto', subId, hintTitle } = {}) {
   const resolved = await shopee.resolveLink(url);
   let p = null;
   if (resolved.shopId && resolved.itemId) {
     try {
-      const node = await shopee.productById(resolved.shopId, resolved.itemId);
+      let node = await shopee.productById(resolved.shopId, resolved.itemId);
+      // plano B: procura pelo nome do produto (escrito na mensagem) e confere o código
+      if (!node && hintTitle) {
+        try {
+          const found = await shopee.searchOffers({ keyword: String(hintTitle).slice(0, 80), sortType: 1, limit: 30 });
+          node = found.find((n) => String(n.itemId) === String(resolved.itemId)) || null;
+          if (node) store.log('info', `Dados do produto achados pela busca do nome: ${node.productName}`);
+        } catch (err) { if (err.fatal) throw err; }
+      }
       if (node) p = shopee.normalize(node);
-      else store.log('erro', `Dados do produto: a Shopee não devolveu nada para o produto ${resolved.shopId}/${resolved.itemId}.`);
+      else store.log('erro', `Dados do produto: a Shopee não devolveu nada para o produto ${resolved.shopId}/${resolved.itemId}.${(shopee.productById.lastErrors || []).length ? ' Respostas: ' + shopee.productById.lastErrors.join(' | ').slice(0, 400) : ''}`);
     } catch (err) {
       if (err.fatal) throw err;
       store.log('erro', `Dados do produto: ${err.message}`);

@@ -61,6 +61,11 @@ function loadImage(payload, product) {
   return null;
 }
 
+function readUpload(name) {
+  const file = path.join(store.DATA_DIR, 'uploads', path.basename(String(name)));
+  return fs.existsSync(file) ? fs.readFileSync(file).toString('base64') : null;
+}
+
 async function buildMessage(item, automation) {
   const payload = parse(item.payload, {});
   const cfg = automation ? automation.cfg : {};
@@ -86,6 +91,8 @@ async function buildMessage(item, automation) {
     title: store.get('preview_title') === '0' ? '' : (product.title || ''),
     description: store.get('preview_title') === '0' || !product.price ? '' : `R$ ${require('./text').brl(payload.price || product.price)}${product.discount ? ` · ${product.discount}% OFF` : ''}`,
     image: product.image_url,
+    imageBase64: !product.image_url && payload.preview_file ? readUpload(payload.preview_file) : null,
+    imageFile: !product.image_url && payload.preview_file ? payload.preview_file : null,
   } : null;
   return {
     text, product, image, card,

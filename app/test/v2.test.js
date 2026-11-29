@@ -174,9 +174,19 @@ test('monitoramento: Shopee sem dados do produto → usa nome, preço e foto da 
   assert.match(txt, /Por R\$ 59,90/);
   assert.match(txt, /De ~R\$ 129,90~/);
   assert.strictEqual(s[0].type, 'sendMedia', 'sem foto da Shopee, usa a foto da mensagem');
+  // mensagem de texto com prévia do link: a miniatura vira a foto da nossa prévia
+  await engine.onWebhook({ event: 'messages.upsert', instance: 'robo', data: {
+    key: { id: 'N3', remoteJid: '889@g.us' }, message: { extendedTextMessage: {
+      text: 'CORRE\nPercarbonato de Sódio Tira Mancha 1kg\nPor R$ 14,80\nhttps://shopee.com.br/product/777/664',
+      jpegThumbnail: Buffer.from('miniatura-jpeg') } } } });
+  const s2 = sentSince(before);
+  assert.strictEqual(s2.length, 2);
+  assert.strictEqual(s2[1].type, 'sendText');
+  assert.match(s2[1].opts.card.title, /Percarbonato/);
+  assert.strictEqual(Buffer.from(s2[1].opts.card.imageBase64, 'base64').toString(), 'miniatura-jpeg');
   await engine.onWebhook({ event: 'messages.upsert', instance: 'robo', data: {
     key: { id: 'N2', remoteJid: '889@g.us' }, message: { conversation: 'OLHA ISSO\nhttps://shopee.com.br/product/777/665' } } });
-  assert.strictEqual(sentSince(before).length, 1, 'sem nome do produto não manda mensagem vazia');
+  assert.strictEqual(sentSince(before).length, 2, 'sem nome do produto não manda mensagem vazia');
   const h = store.db.prepare(`SELECT error FROM history WHERE automation_id=? AND status='failed' ORDER BY id DESC`).get(id);
   assert.match(h.error, /não mandou os dados/);
   store.saveAutomation({ ...store.getAutomation(id), active: false });

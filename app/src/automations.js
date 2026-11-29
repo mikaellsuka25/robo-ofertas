@@ -202,6 +202,16 @@ async function captureImage(instance, data) {
   return null;
 }
 
+// Miniatura da prévia do link que veio na mensagem original (para usar na nossa prévia)
+function capturePreviewThumb(data) {
+  const m = data.message || {};
+  const ext = m.extendedTextMessage || (m.ephemeralMessage && m.ephemeralMessage.message && m.ephemeralMessage.message.extendedTextMessage);
+  const t = ext && ext.jpegThumbnail;
+  if (!t || !t.length) return null;
+  const b64 = typeof t === 'string' ? t : Buffer.from(t).toString('base64');
+  try { return dispatch.saveImage(b64, 'image/jpeg'); } catch { return null; }
+}
+
 async function afterEnqueue(a, item) {
   if (a.cfg.mode === 'imediato' && withinHours(a.cfg)) await dispatch.sendItem(item, { automation: a });
 }
@@ -247,9 +257,10 @@ async function handleForAutomation(a, instance, data, text) {
   const img = a.type === 'monitor' && c.capture_image ? await captureImage(instance, data) : null;
   for (const link of links) {
     let p;
-    try { p = await products.fromLink(link, { source: a.type, subId: a.type }); }
+    const hint = infoFromText(text);
+    try { p = await products.fromLink(link, { source: a.type, subId: a.type, hintTitle: hint.title }); }
     catch (err) { failHistory(a, err.message, link); continue; }
-    let ownImage = null;
+    let ownImage = null, previewFile = null;
     if (!p.title) {
       // a Shopee não mandou nome/preço: usa o que está escrito na mensagem original
       const info = infoFromText(text);
@@ -258,8 +269,9 @@ async function handleForAutomation(a, instance, data, text) {
         .run(info.title, info.price, info.old_price, info.discount, p.id);
       p = products.getProduct(p.id);
       log('info', `${a.name}: dados do produto lidos da própria mensagem (${info.title}).`);
-      // sem foto da Shopee: aproveita a foto da mensagem, se tiver
+      // sem foto da Shopee: aproveita a foto da mensagem ou a miniatura da prévia do link original
       if (!p.image_url && !img) ownImage = await captureImage(instance, data);
+      if (!p.image_url && !img && !ownImage) previewFile = capturePreviewThumb(data);
     }
     const price = tags.price || p.price;
     const reason = checkFilters(c.filters, { text: `${p.title || ''}\n${text}`, price, discount: p.discount });
@@ -275,6 +287,7 @@ async function handleForAutomation(a, instance, data, text) {
       if (img) Object.assign(payload, img, { keep_image: true, media: 'imagem' });
     }
     if (ownImage) Object.assign(payload, ownImage, { keep_image: true, media: 'imagem' });
+    if (previewFile) payload.preview_file = previewFile;
     const item = dispatch.enqueue({ automation_id: a.id, product_id: p.id, payload });
     await afterEnqueue(a, item);
   }

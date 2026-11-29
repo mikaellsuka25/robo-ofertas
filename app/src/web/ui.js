@@ -199,7 +199,7 @@ function bubble({ text = '', image = null, preview = null, time = '' } = {}) {
   const hhmm = time || new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   return `<div class="chat"><div class="bubble">
     ${image ? `<img class="photo" src="${esc(image)}" alt="">` : ''}
-    ${!image && preview && preview.image ? `<div class="lp"><img src="${esc(preview.image)}" alt=""><div>${preview.title ? `<b>${esc(preview.title)}</b>` : ''}${esc(preview.description || 's.shopee.com.br')}</div></div>` : ''}
+    ${!image && preview && (preview.image || preview.imageFile || preview.title) ? `<div class="lp">${preview.image || preview.imageFile ? `<img src="${esc(preview.image || `/imagem/${encodeURIComponent(preview.imageFile)}`)}" alt="">` : ''}<div>${preview.title ? `<b>${esc(preview.title)}</b>` : ''}${esc(preview.description || 's.shopee.com.br')}</div></div>` : ''}
     <div class="txt">${waHtml(text)}</div><div class="meta">${hhmm} ✓✓</div></div></div>`;
 }
 

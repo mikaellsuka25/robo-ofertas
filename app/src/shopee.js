@@ -64,15 +64,29 @@ async function searchOffers({ keyword, sortType = 2, page = 1, limit = 50 }) {
 
 // Um produto específico (para links colados por você ou por outros afiliados)
 async function productById(shopId, itemId) {
+  productById.lastErrors = [];
   const s = String(shopId).replace(/\D/g, ''), i = String(itemId).replace(/\D/g, '');
   if (!s || !i) return null;
-  // 1ª tentativa: loja + produto; 2ª: só o produto (alguns itens só aparecem assim)
-  for (const args of [`shopId:${s}, itemId:${i}`, `itemId:${i}`]) {
-    const data = await gql(`query{ productOfferV2(${args}, page:1, limit:5){ nodes{ ${OFFER_FIELDS} } } }`);
-    const nodes = (data && data.productOfferV2 && data.productOfferV2.nodes) || [];
-    const hit = nodes.find((n) => String(n.itemId) === i) || null;
-    if (hit) return hit;
+  // A Shopee aceita os códigos em formatos diferentes conforme o produto/conta: tenta vários
+  const tries = [
+    [`shopId:${s}, itemId:${i}`, null],
+    [`shopId:"${s}", itemId:"${i}"`, null],
+    ['shopId:$s, itemId:$i', { s: Number(s), i: Number(i) }, '($s:Int64,$i:Int64)'],
+    [`itemId:${i}`, null],
+  ];
+  const errors = [];
+  for (const [args, vars, decl] of tries) {
+    try {
+      const data = await gql(`query${decl || ''}{ productOfferV2(${args}, page:1, limit:5){ nodes{ ${OFFER_FIELDS} } } }`, vars || {});
+      const nodes = (data && data.productOfferV2 && data.productOfferV2.nodes) || [];
+      const hit = nodes.find((n) => String(n.itemId) === i) || null;
+      if (hit) return hit;
+    } catch (err) {
+      if (err.fatal) throw err;
+      errors.push(err.message);
+    }
   }
+  if (errors.length) productById.lastErrors = errors;
   return null;
 }
 
