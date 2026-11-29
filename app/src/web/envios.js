@@ -20,7 +20,7 @@ function destPicker(selected = [], selectedCats = [], { name = 'dest', catName =
 }
 
 function templateOptions() {
-  return [['', 'Padrão (o primeiro modelo)'], ...db.prepare('SELECT id,name FROM templates ORDER BY id').all().map((t) => [t.id, t.name])];
+  return [['', 'Texto padrão'], ...db.prepare('SELECT id,name FROM templates ORDER BY id').all().map((t) => [t.id, t.name])];
 }
 function couponOptions() {
   return [['', 'Sem cupom'], ...db.prepare('SELECT * FROM coupons WHERE active=1 ORDER BY id DESC').all()
@@ -37,14 +37,14 @@ module.exports = (r) => {
   r.get('/envio-direto', (ctx) => {
     const ids = (ctx.url.searchParams.get('produtos') || '').split(',').map(Number).filter(Boolean);
     const pre = ids.map((id) => products.getProduct(id)).filter(Boolean);
-    ctx.page('Envio direto', '/envio-direto', `<h1>Envio direto</h1>
-      <div class="help">Cole até 20 links da Shopee (um por linha). Cada link vira uma promoção com o seu link de afiliado e o seu modelo de texto.</div>
+    ctx.page('Enviar links', '/envio-direto', `<h1>Enviar links</h1>
+      <p class="lead">Cole até 20 links da Shopee. Cada um vira uma oferta pronta, com o seu link de afiliado e o seu texto.</p>
       <form method="post"><div class="card">
         ${pre.length ? `<input type="hidden" name="produtos" value="${pre.map((p) => p.id).join(',')}"><p><b>Produtos do Feed:</b></p>${pre.map((p) => `<div class="item"><img src="${esc(p.image_url || '')}"><div class="t"><b>${esc(p.title || p.link)}</b><br><small>${brl(p.price)}</small></div></div>`).join('')}` : ''}
         ${area('links', pre.length ? 'Mais links (opcional)' : 'Links (um por linha)', '', { rows: 6, attrs: 'placeholder="https://s.shopee.com.br/..."' })}
       </div>
-      <div class="card"><h2>Para onde</h2>${destPicker()}</div>
-      <div class="card"><h2>Como</h2><div class="grid">
+      <div class="card"><h2>Para quais grupos</h2>${destPicker()}</div>
+      <div class="card"><h2>Como enviar</h2><div class="grid">
         ${select('modo', 'Quando', 'agora', [['agora', 'Enviar agora'], ...automationOptions().map(([v, l]) => [`fila:${v}`, `Adicionar à fila de: ${l}`])])}
         ${select('media', 'Formato', 'preview', [['preview', 'Prévia do link'], ['imagem', 'Imagem + legenda']])}
         ${select('template', 'Texto', '', templateOptions())}
@@ -54,7 +54,7 @@ module.exports = (r) => {
         ${field('tmp_code', 'Código', '')}${field('tmp_value', 'Desconto', '', { hint: 'ex.: 10% ou R$ 15' })}${field('tmp_min', 'Preço mínimo (R$)', '', { type: 'number', attrs: 'step="0.01"' })}
       </div></details>
       <small>Ao escolher uma fila, os grupos e o formato da automação são usados.</small></div>
-      <p><button>Processar</button></p></form>`);
+      <div class="row"><button>Enviar links</button></div></form>`);
   });
 
   r.post('/envio-direto', (ctx) => {
@@ -95,7 +95,8 @@ module.exports = (r) => {
   // ---------- Envio manual ----------
   r.get('/envio-manual', (ctx) => {
     const scheduled = db.prepare(`SELECT * FROM queue WHERE automation_id IS NULL AND status='pending' AND send_after>? ORDER BY send_after`).all(Date.now());
-    ctx.page('Envio manual', '/envio-manual', `<h1>Envio manual</h1>
+    ctx.page('Mensagem livre', '/envio-manual', `<h1>Mensagem livre</h1>
+      <p class="lead">Escreva qualquer mensagem, com ou sem foto, e envie agora ou agende.</p>
       <form method="post" enctype="multipart/form-data"><div class="card">
         ${area('text', 'Mensagem', '', { rows: 7, hint: 'Use *negrito*, _itálico_ e ~riscado~. Para prévia do link, o link precisa estar no texto.' })}
         <div class="grid">
@@ -104,12 +105,12 @@ module.exports = (r) => {
         </div>
         ${check('mention_all', 'Mencionar todos (só grupos de WhatsApp — use com moderação)', false)}
       </div>
-      <div class="card"><h2>Para onde</h2>${destPicker()}</div>
+      <div class="card"><h2>Para quais grupos</h2>${destPicker()}</div>
       <div class="card"><h2>Quando</h2><div class="grid">
         ${select('quando', 'Enviar', 'agora', [['agora', 'Agora'], ['agendar', 'Agendar']])}
         ${field('data', 'Data e hora (horário de Brasília)', '', { type: 'datetime-local' })}
       </div><small>Agendamento de 5 minutos a 90 dias à frente. Sai mesmo com o painel fechado (o robô precisa estar ligado).</small></div>
-      <p><button>Enviar</button></p></form>
+      <div class="row"><button>Enviar mensagem</button></div></form>
       <div class="card"><h2>Agendados (${scheduled.length})</h2>
         ${scheduled.map((q) => { const pl = parse(q.payload, {}); return `<div class="item"><div class="t"><b>${when(q.send_after)}</b><pre>${esc((pl.text || '').slice(0, 300))}</pre></div>
           <form method="post" action="/fila/${q.id}/pular" onsubmit="return confirm('Cancelar este agendamento?')"><button class="small danger">Cancelar</button></form></div>`; }).join('') || '<p class="muted">Nada agendado.</p>'}</div>`);
@@ -155,7 +156,7 @@ module.exports = (r) => {
     const tot = db.prepare(`SELECT SUM(status='sent') s, SUM(status='failed') f FROM history`).get();
     const pend = db.prepare(`SELECT COUNT(*) n FROM queue WHERE status='pending'`).get().n;
     const qs = (o) => '?' + new URLSearchParams({ status, q, auto, ...o }).toString();
-    ctx.page('Histórico', '/historico', `<h1>Histórico de envios</h1>
+    ctx.page('Histórico', '/historico', `<h1>Histórico</h1>
       <div class="card"><div class="stats">
         <div class="stat"><small>Enviados</small><b class="ok">${tot.s || 0}</b></div>
         <div class="stat"><small>Falhas</small><b class="bad">${tot.f || 0}</b></div>
@@ -187,7 +188,8 @@ module.exports = (r) => {
     const total = db.prepare(`SELECT COUNT(*) n FROM products ${W}`).get(...args).n;
     const autos = automationOptions();
     const qs = (o) => '?' + new URLSearchParams({ fonte: src, q, fav, ...o }).toString();
-    ctx.page('Feed de produtos', '/feed', `<h1>Feed de produtos <small class="muted">(${total})</small></h1>
+    ctx.page('Produtos', '/feed', `<h1>Produtos</h1>
+      <p class="lead">Todo produto que passou pelo robô (${total}). Envie de novo, ponha numa fila ou ajuste o preço.</p>
       <div class="card"><form method="post" action="/feed/link" class="row"><input name="link" placeholder="Cole um link da Shopee para gerar a promoção" required style="flex:1;min-width:220px"><button>Gerar</button></form></div>
       <div class="card"><form class="row">
         <select name="fonte" style="max-width:180px"><option value="">Todas as fontes</option>${Object.entries(SOURCES).map(([v, l]) => `<option value="${v}" ${v === src ? 'selected' : ''}>${l}</option>`).join('')}</select>

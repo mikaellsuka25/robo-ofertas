@@ -43,98 +43,109 @@ function groupSelect(name, selected, groups, { multiple = false, max = 0, exclud
   return `<select name="${name}"><option value="">— escolha —</option>${[...extra, ...list].map((g) => `<option value="${esc(g.id)}" ${sel.has(g.id) ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>`;
 }
 
-function hours(c) {
-  return `${field('hour_start', 'Começa às', c.hour_start, { type: 'time' })}${field('hour_end', 'Para às', c.hour_end, { type: 'time' })}`;
-}
-
 async function form(a) {
   const c = a.cfg;
   const type = a.type;
   const groups = ['promo', 'monitor', 'clone', 'replicador'].includes(type) ? await allGroups() : [];
   const destIds = db.prepare('SELECT id FROM destinations').all().map((d) => d.id);
-  const instOpts = [['', 'Automático (o primeiro conectado)'], ...dispatch.listInstances().map((i) => [i.name, i.label || i.name])];
+  const instOpts = [['', 'Qualquer número conectado'], ...dispatch.listInstances().map((i) => [i.name, i.label || i.name])];
   const tplIds = (c.templates || []).map(Number);
   const tpls = db.prepare('SELECT id,name,store FROM templates ORDER BY id').all();
   const cps = db.prepare('SELECT * FROM coupons WHERE active=1 ORDER BY id DESC').all();
   const render = require('../render');
+  const step = (n, title, hint, body) => `<section class="step"><span class="n">${n}</span><div><h2>${title}</h2>${hint ? `<p class="muted">${hint}</p>` : ''}${body}</div></section>`;
 
-  const origin = type === 'promo' ? `<div class="card"><h2>Grupo de origem</h2>
-      <p class="muted">O grupo onde você cola os links. Pode deixar vazio se os links vierem só do Feed, do Envio direto ou de planilha.</p>
-      ${groupSelect('origin', c.origin, groups, { exclude: destIds })}
-      ${check('use_tags', 'Ler as tags #preco, #precoa, #cupom, #texto das mensagens (<a href="/tags">como usar</a>)', c.use_tags !== false)}</div>`
-    : type === 'replicador' ? `<div class="card"><h2>Grupo de origem</h2>${groupSelect('origin', c.origin, groups, { exclude: destIds })}
-      <small>Grupos que já são destino não aparecem aqui (evita mensagens em loop).</small></div>`
-      : ['monitor', 'clone'].includes(type) ? `<div class="card"><h2>Grupos monitorados (até 3)</h2>
-      <p class="muted">Grupos de outros afiliados em que o seu número está. O robô lê as ofertas de lá.</p>
-      ${groupSelect('monitored', c.monitored, groups, { multiple: true, max: 3, exclude: destIds })}</div>` : '';
-
-  const busca = type === 'busca' ? `<div class="card"><h2>O que procurar</h2>
-      ${area('keywords', 'Palavras-chave (uma por linha)', c.keywords, { rows: 7, hint: 'Sem palavra-chave, o robô usa uma seleção variada da Shopee.' })}
-      ${area('exclude', 'Nunca enviar produtos com estas palavras', c.exclude, { rows: 2, hint: 'Separe por vírgula. Ex.: usado, réplica, infantil' })}
+  // 1. De onde vêm as ofertas
+  let source = '';
+  if (type === 'busca') {
+    source = `${area('keywords', 'Palavras-chave', c.keywords, { rows: 7, hint: 'Uma por linha. Ex.: jogo de lençol casal. Palavras específicas trazem ofertas melhores.' })}
       <div class="grid">
-        ${select('sort', 'Ordenar a busca por', c.sort, [[2, 'Mais vendidos'], [1, 'Relevância'], [5, 'Maior comissão'], [4, 'Menor preço'], [3, 'Maior preço']])}
         ${field('min_discount', 'Desconto mínimo (%)', c.min_discount, { type: 'number' })}
-        ${field('min_price', 'Preço mínimo (R$)', c.min_price, { type: 'number', attrs: 'step="0.01"' })}
         ${field('max_price', 'Preço máximo (R$)', c.max_price, { type: 'number', attrs: 'step="0.01"', hint: '0 = sem limite' })}
-        ${field('min_rating', 'Nota mínima', c.min_rating, { type: 'number', attrs: 'step="0.1"' })}
-        ${field('min_sales', 'Vendas mínimas', c.min_sales, { type: 'number' })}
-        ${field('min_commission', 'Comissão mínima (%)', c.min_commission, { type: 'number' })}
-        ${field('collect_every_min', 'Buscar a cada (min)', c.collect_every_min, { type: 'number', attrs: 'min="15"' })}
-        ${field('per_keyword', 'Ofertas por palavra-chave', c.per_keyword, { type: 'number', hint: 'em cada busca' })}
-        ${field('variety', 'Não repetir o mesmo tipo em', c.variety, { type: 'number', hint: 'ex.: 5 = uma cadeira só 5 ofertas depois da outra' })}
-        ${field('repost_days', 'Repetir produto após (dias)', c.repost_days, { type: 'number' })}
-      </div></div>` : '';
-
-  const capture = type === 'monitor' ? `<div class="card"><h2>Capturas do grupo monitorado</h2>
-      ${check('capture_cta', 'Capturar a chamada (vai para {cta} no seu texto)', c.capture_cta)}
-      ${check('capture_coupon', 'Capturar o código de cupom (vai para {cupom_codigo})', c.capture_coupon)}
-      ${check('capture_image', 'Usar a imagem do grupo monitorado', c.capture_image)}</div>`
-    : type === 'clone' ? `<div class="card"><h2>Modo cópia</h2>
-      ${check('remove_cta', 'Tirar a chamada do afiliado original (primeira linha)', c.remove_cta)}
-      ${select('ai_cta', 'Chamada nova', c.ai_cta, [['none', 'Não colocar'], ['upper', 'Chamada de IA em MAIÚSCULAS'], ['lower', 'Chamada de IA normal']])}
-      ${check('ai_cta_bold', 'Chamada em negrito', c.ai_cta_bold)}
-      ${check('capture_image', 'Usar a imagem do grupo monitorado', c.capture_image)}</div>` : '';
-
-  const queueOpts = ['monitor', 'clone'].includes(type) ? `<div class="grid">
-      ${select('order', 'Ordem da fila', c.order, [['chegada', 'Ordem de chegada'], ['cortafila', 'Corta-fila (o que chegou agora sai primeiro)']])}
-      ${field('cleanup_time', 'Limpar a fila todo dia às', c.cleanup_time, { type: 'time', hint: 'vazio = nunca' })}</div>` : '';
-
-  const textCard = ['clone', 'replicador'].includes(type) ? '' : `<div class="card"><h2>Texto e cupons</h2>
-      <p class="muted">Marque até 6 textos: o robô usa o que for da Shopee e, se não houver, o de "qualquer loja". Nenhum marcado = texto padrão.</p>
-      ${tpls.map((t) => check('templates', `${esc(t.name)} <small>(${t.store === 'any' ? 'qualquer loja' : 'Shopee'})</small>`, tplIds.includes(t.id), { value: t.id })).join('') || '<p class="muted">Nenhum texto ainda. <a href="/textos">Criar</a></p>'}
-      <p class="muted" style="margin-top:10px">Cupons (o robô escolhe o de maior desconto que vale para o preço):</p>
-      ${cps.map((cp) => check('coupons', `${esc(cp.code || cp.link)} · ${render.couponValueLabel(cp)}${cp.min_price ? ` (mín. R$ ${cp.min_price})` : ''}`, (c.coupons || []).map(Number).includes(cp.id), { value: cp.id })).join('') || '<p class="muted">Nenhum cupom. <a href="/cupons">Cadastrar</a></p>'}</div>`;
-
-  const filters = type === 'replicador' ? '' : `<div class="card"><h2>Filtros</h2>
-      <div class="grid">
-        ${field('f_block', 'Bloquear se tiver', c.filters.block, { hint: 'palavras separadas por vírgula' })}
-        ${field('f_only', 'Enviar só se tiver', c.filters.only, { hint: 'palavras separadas por vírgula' })}
-        ${field('f_price_min', 'Preço acima de (R$)', c.filters.price_min, { type: 'number', attrs: 'step="0.01"' })}
-        ${field('f_price_max', 'Preço abaixo de (R$)', c.filters.price_max, { type: 'number', attrs: 'step="0.01"' })}
-        ${type === 'busca' ? '' : field('f_min_discount', 'Desconto mínimo (%)', c.filters.min_discount, { type: 'number' })}
       </div>
-      ${area('f_remove_lines', 'Apagar linhas que contêm', c.filters.remove_lines, { rows: 2, hint: 'Separe por vírgula. Ex.: curadoria, @gii.promodecasa. A linha inteira some (linhas com link nunca são apagadas).' })}
-      ${area('f_replace', 'Substituir palavras (uma regra por linha: <code>de => para</code>)', c.filters.replace, { rows: 3, hint: 'Deixe vazio depois de => para apagar. Links e preços nunca são alterados.' })}</div>`;
+      <details><summary>Mais filtros da busca</summary>
+        ${area('exclude', 'Nunca enviar produtos com estas palavras', c.exclude, { rows: 2, hint: 'Separe por vírgula. Ex.: usado, réplica, infantil' })}
+        <div class="grid">
+          ${select('sort', 'Ordenar a busca por', c.sort, [[2, 'Mais vendidos'], [1, 'Relevância'], [5, 'Maior comissão'], [4, 'Menor preço'], [3, 'Maior preço']])}
+          ${field('min_price', 'Preço mínimo (R$)', c.min_price, { type: 'number', attrs: 'step="0.01"' })}
+          ${field('min_rating', 'Nota mínima', c.min_rating, { type: 'number', attrs: 'step="0.1"' })}
+          ${field('min_sales', 'Vendas mínimas', c.min_sales, { type: 'number' })}
+          ${field('min_commission', 'Comissão mínima (%)', c.min_commission, { type: 'number' })}
+          ${field('collect_every_min', 'Buscar a cada (minutos)', c.collect_every_min, { type: 'number', attrs: 'min="15"' })}
+          ${field('per_keyword', 'Ofertas por palavra-chave', c.per_keyword, { type: 'number', hint: 'em cada busca' })}
+          ${field('variety', 'Não repetir o mesmo tipo em', c.variety, { type: 'number', hint: 'ofertas seguidas' })}
+          ${field('repost_days', 'Repetir um produto depois de (dias)', c.repost_days, { type: 'number' })}
+        </div></details>`;
+  } else if (type === 'promo') {
+    source = `${groupSelect('origin', c.origin, groups, { exclude: destIds })}
+      <small>O grupo onde você cola os links. Pode deixar vazio se os links vierem só de Produtos, Enviar links ou planilha.</small>
+      ${check('use_tags', 'Ler as tags #preco, #cupom e #texto das mensagens', c.use_tags !== false, { hint: '<a href="/tags">como usar</a>' })}`;
+  } else if (type === 'replicador') {
+    source = `${groupSelect('origin', c.origin, groups, { exclude: destIds })}<small>Grupos que já recebem ofertas não aparecem aqui, para não criar mensagens repetidas em loop.</small>`;
+  } else {
+    source = `${groupSelect('monitored', c.monitored, groups, { multiple: true, max: 3, exclude: destIds })}
+      ${type === 'monitor' ? `${check('capture_coupon', 'Aproveitar o código de cupom da mensagem original', c.capture_coupon)}
+        ${check('capture_cta', 'Aproveitar a chamada da mensagem original (vai em {cta})', c.capture_cta)}
+        ${check('capture_image', 'Usar a foto da mensagem original', c.capture_image)}`
+      : `${check('remove_cta', 'Tirar a primeira linha (a chamada do outro afiliado)', c.remove_cta)}
+        ${check('capture_image', 'Usar a foto da mensagem original', c.capture_image)}
+        <div class="grid">${select('ai_cta', 'Chamada nova no topo', c.ai_cta, [['none', 'Não colocar'], ['upper', 'Chamada gerada, em letras maiúsculas'], ['lower', 'Chamada gerada, normal']])}</div>
+        ${check('ai_cta_bold', 'Chamada em negrito', c.ai_cta_bold)}`}`;
+  }
+  const sourceTitle = { busca: 'O que procurar na Shopee', promo: 'Grupo onde você cola os links', replicador: 'Grupo de origem', monitor: 'Grupos que o robô vai ler', clone: 'Grupos que o robô vai copiar' }[type];
+  const sourceHint = { monitor: 'Até 3 grupos de outros afiliados em que o seu número está.', clone: 'Até 3 grupos de outros afiliados em que o seu número está. A mensagem é copiada com os seus links no lugar.' }[type] || '';
+
+  // 3. Quando
+  const when_ = `<div class="grid">
+      ${type === 'busca' ? '<input type="hidden" name="mode" value="fila">' : select('mode', 'Ritmo', c.mode, [['fila', 'Uma de cada vez, com intervalo'], ['imediato', 'Assim que chegar']])}
+      ${field('interval_min', 'Intervalo entre ofertas (minutos)', c.interval_min, { type: 'number', attrs: 'min="1" max="240"' })}
+      ${field('hour_start', 'Começa às', c.hour_start, { type: 'time' })}
+      ${field('hour_end', 'Para às', c.hour_end, { type: 'time' })}
+      ${field('max_per_day', 'Máximo por dia', c.max_per_day, { type: 'number', hint: '0 = sem limite' })}
+    </div>`;
+
+  // 4. Como fica a mensagem
+  const message = type === 'replicador' ? '<p class="muted">A mensagem sai exatamente como chegou no grupo de origem.</p>' : `<div style="max-width:360px">
+      ${select('media', 'Formato', c.media, [['preview', 'Prévia do link com a foto'], ['imagem', 'Foto grande com legenda']])}</div>
+      ${type === 'clone' ? '' : `<label style="margin-top:16px">Texto</label>
+      ${tpls.map((t) => check('templates', esc(t.name), tplIds.includes(t.id), { value: t.id, hint: t.store === 'any' ? 'qualquer loja' : '' })).join('') || '<p class="muted">Nenhum texto ainda. <a href="/textos">Criar um texto</a></p>'}
+      <small>Nenhum marcado: usa o primeiro texto da lista. <a href="/textos">Editar textos</a></small>
+      ${cps.length ? `<label style="margin-top:16px">Cupons</label>${cps.map((cp) => check('coupons', `${esc(cp.code || cp.link)}, ${render.couponValueLabel(cp)}`, (c.coupons || []).map(Number).includes(cp.id), { value: cp.id, hint: cp.min_price ? `compra mínima de R$ ${cp.min_price}` : '' })).join('')}
+        <small>O robô usa o de maior desconto que vale para o preço do produto.</small>` : ''}`}`;
+
+  // Avançado
+  const advanced = `<details><summary>Ajustes avançados</summary>
+    <div class="grid">
+      ${field('jitter_min', 'Variação no intervalo (± minutos)', c.jitter_min, { type: 'number', hint: 'deixa o ritmo menos robótico' })}
+      ${select('instance', 'Número que envia', c.instance, instOpts)}
+      ${type === 'replicador' ? '' : select('image_style', 'Estilo da foto grande', c.image_style, [['padrao', 'Recorte quadrado'], ['enquadrada', 'Inteira, com fundo branco'], ['original', 'Original']])}
+      ${['monitor', 'clone'].includes(type) ? select('order', 'Ordem da fila', c.order, [['chegada', 'Ordem de chegada'], ['cortafila', 'O que acabou de chegar sai primeiro']]) : ''}
+      ${['monitor', 'clone'].includes(type) ? field('cleanup_time', 'Esvaziar a fila todo dia às', c.cleanup_time, { type: 'time', hint: 'vazio = nunca' }) : ''}
+    </div>
+    ${type === 'replicador' ? '' : `<h3 style="margin-top:18px">Filtros</h3><div class="grid">
+      ${field('f_block', 'Não enviar se tiver', c.filters.block, { hint: 'palavras separadas por vírgula' })}
+      ${field('f_only', 'Enviar só se tiver', c.filters.only, { hint: 'palavras separadas por vírgula' })}
+      ${field('f_price_min', 'Preço a partir de (R$)', c.filters.price_min, { type: 'number', attrs: 'step="0.01"' })}
+      ${field('f_price_max', 'Preço até (R$)', c.filters.price_max, { type: 'number', attrs: 'step="0.01"' })}
+      ${type === 'busca' ? '' : field('f_min_discount', 'Desconto mínimo (%)', c.filters.min_discount, { type: 'number' })}
+    </div>
+    ${area('f_remove_lines', 'Apagar linhas que contêm', c.filters.remove_lines, { rows: 2, hint: 'Separe por vírgula. Ex.: curadoria, @outroafiliado. Linhas com link nunca são apagadas.' })}
+    ${area('f_replace', 'Trocar palavras', c.filters.replace, { rows: 3, hint: 'Uma regra por linha, no formato <code>de => para</code>. Links e preços nunca mudam.' })}`}
+  </details>`;
 
   return `<form method="post" action="/automacoes/${a.id || 'nova'}">
     <input type="hidden" name="type" value="${esc(type)}">
-    <div class="card"><h2>${esc(T[type])}</h2><p class="muted">${DESCR[type]}</p>
-      <div class="grid">${field('name', 'Nome', a.name || T[type], { attrs: 'required' })}
-      ${select('instance', 'Número que envia', c.instance, instOpts)}</div>
-      ${check('active', 'Automação ativa', !!a.active)}</div>
-    ${origin}${busca}${capture}
-    <div class="card"><h2>Grupos de destino</h2>${destPicker(c.dest || [], c.dest_categories || [])}</div>
-    <div class="card"><h2>Envio</h2><div class="grid">
-      ${select('mode', 'Tipo de envio', c.mode, type === 'busca' ? [['fila', 'Fila com intervalo']] : [['imediato', 'Imediato'], ['fila', 'Fila com intervalo']])}
-      ${field('interval_min', 'Intervalo (min)', c.interval_min, { type: 'number', attrs: 'min="1" max="240"', hint: 'na fila: tempo entre uma promoção e outra' })}
-      ${field('jitter_min', 'Variação (± min)', c.jitter_min, { type: 'number', hint: 'deixa menos robótico' })}
-      ${field('max_per_day', 'Máximo por dia', c.max_per_day, { type: 'number', hint: '0 = sem limite' })}
-      ${hours(c)}
-      ${type === 'replicador' ? '' : select('media', 'Formato', c.media, [['preview', 'Prévia do link'], ['imagem', 'Imagem + legenda']])}
-      ${type === 'replicador' ? '' : select('image_style', 'Estilo da imagem', c.image_style, [['padrao', 'Padrão (recorte quadrado)'], ['enquadrada', 'Enquadrada (fundo branco)'], ['original', 'Original']])}
-    </div>${queueOpts}</div>
-    ${textCard}${filters}
-    <p class="row"><button>Salvar automação</button><a class="btn sec" href="/automacoes">Cancelar</a></p></form>`;
+    <div class="card"><div class="between"><div style="flex:1;min-width:220px">${field('name', 'Nome da automação', a.name || T[type], { attrs: 'required' })}</div>
+      <div style="padding-top:28px">${require('./ui').toggle('active', 'Ligada', !!a.active)}</div></div>
+      <p class="muted" style="margin:10px 0 0">${esc(T[type])}: ${DESCR[type]}</p></div>
+    <div class="card">
+      ${step(1, sourceTitle, sourceHint, source)}
+      ${step(2, 'Para quais grupos', 'Marque uma categoria inteira ou grupos avulsos.', destPicker(c.dest || [], c.dest_categories || []))}
+      ${step(3, 'Quando enviar', '', when_)}
+      ${step(4, 'Como fica a mensagem', '', message)}
+      ${advanced}
+    </div>
+    <div class="row"><button>Salvar</button><a class="btn sec" href="/automacoes">Cancelar</a></div></form>`;
 }
 
 function readForm(f, type, old = {}) {
@@ -181,27 +192,29 @@ function validate(a) {
 module.exports = (r) => {
   r.get('/automacoes', (ctx) => {
     const list = store.listAutomations();
-    const qn = (id, st) => db.prepare(`SELECT COUNT(*) n FROM queue WHERE automation_id=? AND status=?`).get(id, st).n;
-    ctx.page('Automações', '/automacoes', `<h1>Automações</h1>
-      <p><a class="btn" href="/automacoes/nova">+ Nova automação</a></p>
-      ${list.map((a) => `<div class="card"><div class="row" style="justify-content:space-between">
-          <div><h2 style="margin:0">${esc(a.name)} ${pill(a.active)}</h2><small>${esc(T[a.type])} · ${a.cfg.mode === 'imediato' ? 'imediato' : `a cada ${a.cfg.interval_min} min`} · ${esc(a.cfg.hour_start)}–${esc(a.cfg.hour_end)}</small></div>
-          <small>fila: <b>${qn(a.id, 'pending')}</b> · enviadas hoje: <b>${engine.sentTodayFor(a.id)}</b> · último envio: ${when(a.last_send)}</small></div>
-        <div class="row" style="margin-top:10px">
-          <a class="btn small" href="/automacoes/${a.id}">Editar</a>
-          <a class="btn small sec" href="/automacoes/${a.id}/fila">Ver fila</a>
-          <form method="post" action="/automacoes/${a.id}/alternar"><button class="small sec">${a.active ? '⏸️ Pausar' : '▶️ Ativar'}</button></form>
-          ${a.type === 'busca' ? `<form method="post" action="/automacoes/${a.id}/buscar"><button class="small sec">🔎 Buscar agora</button></form>` : ''}
-          ${a.type === 'promo' ? `<a class="btn small sec" href="/automacoes/${a.id}/planilha">📄 Planilha</a>` : ''}
-          <form method="post" action="/automacoes/${a.id}/excluir" onsubmit="return confirm('Excluir esta automação e a fila dela?')"><button class="small danger">Excluir</button></form>
-        </div></div>`).join('') || '<div class="card"><p class="muted">Nenhuma automação ainda.</p></div>'}`);
+    const qn = (id) => db.prepare(`SELECT COUNT(*) n FROM queue WHERE automation_id=? AND status='pending'`).get(id).n;
+    const rhythm = (a) => a.cfg.mode === 'imediato' ? 'assim que chega' : `a cada ${a.cfg.interval_min} min`;
+    ctx.page('Automações', '/automacoes', `<div class="between" style="margin-bottom:18px"><h1 style="margin:0">Automações</h1><a class="btn" href="/automacoes/nova">Nova automação</a></div>
+      ${list.map((a) => `<div class="card"><div class="between">
+          <div style="min-width:0"><h2 style="margin:0"><a href="/automacoes/${a.id}" style="color:inherit;text-decoration:none">${esc(a.name)}</a></h2>
+          <small>${esc(T[a.type])}, ${rhythm(a)}, das ${esc(a.cfg.hour_start)} às ${esc(a.cfg.hour_end)}</small></div>
+          <form method="post" action="/automacoes/${a.id}/alternar"><button class="${a.active ? 'sec' : ''}" aria-pressed="${a.active ? 'true' : 'false'}">${a.active ? '<span class="dot on"></span>Ligada' : 'Ligar'}</button></form></div>
+        <div class="stats" style="margin:16px 0 14px">
+          <div class="stat"><b>${engine.sentTodayFor(a.id)}</b><small>enviadas hoje${a.cfg.max_per_day ? ` de ${a.cfg.max_per_day}` : ''}</small></div>
+          <div class="stat"><b>${qn(a.id)}</b><small>na fila</small></div>
+          <div class="stat"><b style="font-size:18px;padding-top:8px">${a.last_send ? when(a.last_send) : 'ainda não'}</b><small>último envio</small></div></div>
+        <div class="row"><a class="btn small sec" href="/automacoes/${a.id}">Editar</a><a class="btn small sec" href="/automacoes/${a.id}/fila">Ver fila</a>
+          ${a.type === 'busca' ? `<form method="post" action="/automacoes/${a.id}/buscar"><button class="small sec">Buscar ofertas agora</button></form>` : ''}
+          ${a.type === 'promo' ? `<a class="btn small sec" href="/automacoes/${a.id}/planilha">Enviar planilha</a>` : ''}
+          <form method="post" action="/automacoes/${a.id}/excluir" onsubmit="return confirm('Excluir esta automação e a fila dela?')" style="margin-left:auto"><button class="small danger">Excluir</button></form></div></div>`).join('')
+        || '<div class="card"><h2>Nenhuma automação ainda</h2><p class="muted">Uma automação decide de onde vêm as ofertas, para quais grupos vão e em que ritmo.</p><a class="btn" href="/automacoes/nova">Criar a primeira</a></div>'}`);
   });
 
   r.get('/automacoes/nova', async (ctx) => {
     const type = ctx.url.searchParams.get('tipo');
     if (!T[type]) {
-      return ctx.page('Nova automação', '/automacoes', `<h1>Nova automação</h1>
-        ${Object.entries(T).map(([k, l]) => `<div class="card"><h2>${l}</h2><p class="muted">${DESCR[k]}</p><a class="btn small" href="/automacoes/nova?tipo=${k}">Criar</a></div>`).join('')}`);
+      return ctx.page('Nova automação', '/automacoes', `<h1>Nova automação</h1><p class="lead">De onde devem vir as ofertas?</p>
+        ${Object.entries(T).map(([k, l]) => `<a class="card" href="/automacoes/nova?tipo=${k}" style="display:block;text-decoration:none;color:inherit"><h2>${l}</h2><p class="muted" style="margin:0">${DESCR[k]}</p></a>`).join('')}`);
     }
     const a = { name: T[type], type, active: 0, cfg: store.automationConfig({ type, config: '{}' }) };
     ctx.page('Nova automação', '/automacoes', `<h1>Nova automação</h1>${await form(a)}`);
@@ -288,15 +301,15 @@ module.exports = (r) => {
     try { msg = await dispatch.buildMessage(q, a); } catch (err) { msg = { text: `(erro: ${err.message})` }; }
     const img = msg.image && (msg.image.url || (msg.image.base64 && `data:${msg.image.mimetype};base64,${msg.image.base64}`));
     const back = a ? `/automacoes/${a.id}/fila` : '/historico';
-    ctx.page('Mensagem', '/automacoes', `<h1>Como vai ficar</h1><div class="card">
-      ${img ? `<img src="${esc(img)}" style="max-width:300px;border-radius:8px;display:block;margin-bottom:6px">` : ''}
-      ${!img && msg.preview && msg.product && msg.product.image_url ? `<div style="display:flex;gap:8px;align-items:center;background:#f0f2f5;border-radius:8px;padding:8px;max-width:420px;margin-bottom:6px"><img src="${esc(msg.product.image_url)}" style="width:64px;height:64px;object-fit:cover;border-radius:6px"><small>Prévia do link (aproximada)</small></div>` : ''}
-      <div class="wa">${waHtml(msg.text)}</div>
-      <div class="row" style="margin-top:12px">${q.status === 'pending' ? `<form method="post" action="/fila/${q.id}/enviar"><button>Enviar agora</button></form>` : ''}<a class="btn sec" href="${back}">Voltar</a></div></div>`);
+    ctx.page('Mensagem', a ? '/automacoes' : '/ofertas', `<h1>Como vai ficar no WhatsApp</h1><div class="card" style="max-width:520px">
+      ${require('./ui').bubble({ text: msg.text, image: img, preview: msg.preview ? msg.card : null })}
+      <div class="row" style="margin-top:14px">${q.status === 'pending' ? `<form method="post" action="/fila/${q.id}/enviar"><button>Enviar agora</button></form>
+        <form method="post" action="/fila/${q.id}/pular"><button class="sec">Pular</button></form>` : ''}<a class="btn sec" href="${back}">Voltar</a></div></div>`);
   });
   r.post('/fila/:id/:acao', (ctx) => {
     const q = db.prepare(`SELECT * FROM queue WHERE id=? AND status='pending'`).get(Number(ctx.params.id));
-    const back = q && q.automation_id ? `/automacoes/${q.automation_id}/fila` : '/envio-manual';
+    let back = q && q.automation_id ? `/automacoes/${q.automation_id}/fila` : '/envio-manual';
+    try { const ref = new URL(ctx.req.headers.referer || ''); if (['/', '/ofertas'].includes(ref.pathname) || ref.pathname.startsWith('/automacoes/')) back = ref.pathname; } catch {}
     if (!q) return ctx.back(back, 'Esse item não está mais na fila.', true);
     if (ctx.params.acao === 'pular') {
       db.prepare(`UPDATE queue SET status='skipped' WHERE id=?`).run(q.id);

@@ -19,7 +19,7 @@ module.exports = (r) => {
     const list = dispatch.listInstances();
     const states = await Promise.all(list.map((i) => wa.state(i.name)));
     ctx.page('Números', '/instancias', `
-      <h1>Números de WhatsApp</h1>
+      <h1>Números</h1>
       <div class="help">Cada número conectado pode enviar as ofertas. Com mais de um, escolha em <a href="/modo-envio">Modo de envio</a> se eles revezam ou dividem os grupos. Se um número cair, outro conectado assume.</div>
       <div class="card"><table><tr><th>Número</th><th>Situação</th><th></th></tr>
       ${list.map((i, k) => `<tr><td><b>${esc(i.label || i.name)}</b><br><small>${esc(i.name)}</small>
@@ -105,8 +105,9 @@ module.exports = (r) => {
     const cats = categories();
     const instOpts = dispatch.listInstances().map((i) => [i.name, i.label || i.name]);
     ctx.page('Grupos', '/grupos', `
-      <h1>Grupos e categorias</h1>
-      <div class="card"><h2>Buscar grupos no WhatsApp</h2>
+      <h1>Grupos</h1>
+      <p class="lead">Os grupos que recebem as ofertas. Junte vários numa categoria para escolher todos de uma vez nas automações.</p>
+      <div class="card"><h2>Adicionar grupos do WhatsApp</h2>
         <form method="get" class="row"><input type="hidden" name="buscar" value="1">
           <select name="inst" style="max-width:260px">${instOpts.map(([v, l]) => `<option value="${esc(v)}" ${v === inst ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
           <button>Buscar grupos</button></form>
@@ -116,8 +117,8 @@ module.exports = (r) => {
           ${found.map((g) => check('g', `${esc(g.name)} <small>· ${g.size || '?'} pessoas${g.announce ? ' · só admins' : ''}</small>`, registered.has(g.id), { value: `${g.id}|${g.name}|${g.size || 0}` })).join('') || '<p class="muted">Nenhum grupo encontrado.</p>'}
           <p><button>Cadastrar selecionados</button></p></form>` : ''}
       </div>
-      <div class="card"><h2>Destinos cadastrados (${dests.length})</h2>
-        <form method="post" action="/grupos/atualizar" style="margin-bottom:8px"><button class="small sec">🔄 Atualizar nomes e tamanhos</button></form>
+      <div class="card"><h2>Grupos que recebem ofertas (${dests.length})</h2>
+        <form method="post" action="/grupos/atualizar" style="margin-bottom:8px"><button class="small sec">Atualizar nomes e tamanhos</button></form>
         <datalist id="cats">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
         <table><tr><th>Grupo</th><th>Categoria</th><th>Enviar por</th><th></th></tr>
         ${dests.map((d) => `<tr><td><b>${esc(d.name)}</b><br><small>${d.channel === 'telegram' ? '✈️ Telegram' : '💬 WhatsApp'}${d.size ? ` · ${d.size} pessoas` : ''}${d.active ? '' : ' · <span class="bad">desativado</span>'}</small></td>
@@ -171,7 +172,7 @@ module.exports = (r) => {
   r.get('/modo-envio', (ctx) => {
     const s = store.all();
     const radio = (v, title, desc) => `<label class="chk" style="align-items:flex-start"><input type="radio" name="instance_mode" value="${v}" ${s.instance_mode === v ? 'checked' : ''}><span><b>${title}</b><br><small>${desc}</small></span></label>`;
-    ctx.page('Modo de envio', '/modo-envio', `<h1>Modo de envio</h1><form method="post">
+    ctx.page('Modo de envio', '/modo-envio', `<h1>Como enviar</h1><form method="post">
       <div class="card"><h2>Como os números são usados</h2>
         ${radio('automacao', 'Escolher na automação (padrão)', 'Cada automação usa o número escolhido nela. Se ele cair, outro número conectado assume.')}
         ${radio('alternada', 'Alternada', 'Cada promoção sai por um número, revezando entre eles para dividir o desgaste.')}
