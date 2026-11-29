@@ -38,7 +38,8 @@ a{color:var(--wine)}
 .rail a.nav:hover{background:var(--paper);color:var(--ink)}
 .rail a.nav.on{background:var(--wine);color:#fff}
 .rail .foot{margin-top:auto;font-size:13px;padding:0 12px}.rail .foot a{color:var(--muted);text-decoration:none}
-main{flex:1;min-width:0;padding:30px 34px 60px;max-width:1060px}
+main{flex:1;min-width:0;padding:30px 34px 60px}
+main form>.card,main>.narrow{max-width:980px}
 .tabs{display:flex;gap:2px;overflow-x:auto;margin:-6px 0 24px;border-bottom:1px solid var(--line);scrollbar-width:none}
 .tabs a{padding:9px 14px;color:var(--muted);text-decoration:none;font-weight:600;font-size:14.5px;white-space:nowrap;border-bottom:2px solid transparent;margin-bottom:-1px}
 .tabs a:hover{color:var(--ink)}.tabs a.on{color:var(--wine);border-color:var(--wine)}
@@ -110,6 +111,11 @@ code{background:var(--line2);border-radius:5px;padding:1px 5px;font-size:13px}
 .step>.n{width:30px;height:30px;border-radius:50%;background:var(--wine-soft);color:var(--wine);display:grid;place-items:center;font-weight:800;font-family:var(--display)}
 .split{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:16px;align-items:start}
 .list a{color:inherit;text-decoration:none}
+.home{display:grid;gap:16px;align-items:start;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);grid-template-areas:"next side" "recent side"}
+.home>.a-next{grid-area:next}.home>.a-recent{grid-area:recent}.home>.a-side{grid-area:side}
+.home .card{margin-bottom:0}.home>div>.card+.card{margin-top:16px}
+@media(min-width:1380px){.home{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(300px,.75fr);grid-template-areas:"next recent side"}}
+.cards{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(460px,1fr));align-items:start}.cards>.card{margin-bottom:0}
 .bottom{display:none}
 @media(max-width:860px){
  .rail{display:none}main{padding:18px 16px 96px}h1{font-size:28px}
@@ -119,6 +125,8 @@ code{background:var(--line2);border-radius:5px;padding:1px 5px;font-size:13px}
  .bottom a.on{color:var(--wine)}
  .step{grid-template-columns:1fr}.step>.n{display:none}
  .split{grid-template-columns:1fr}
+ .home{grid-template-columns:1fr;grid-template-areas:"next" "side" "recent"}
+ .cards{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 `;

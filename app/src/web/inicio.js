@@ -61,7 +61,7 @@ module.exports = (r) => {
     ];
     const ready = steps.every((s) => s[0]);
     const next = ready && !paused ? await nextOffer() : null;
-    const recent = db.prepare(`SELECT h.title, h.dest_name, h.at, h.status, h.error FROM history h ORDER BY h.id DESC LIMIT 8`).all();
+    const recent = db.prepare(`SELECT h.title, h.dest_name, h.at, h.status, h.error FROM history h ORDER BY h.id DESC LIMIT 10`).all();
     const logs = db.prepare('SELECT * FROM logs ORDER BY id DESC LIMIT 30').all();
 
     // status do robô em uma frase
@@ -86,14 +86,13 @@ module.exports = (r) => {
         ${ready ? `<form method="post" action="/acao/pausar-tudo"><button class="${paused ? '' : 'sec'}">${paused ? 'Retomar envios' : 'Pausar envios'}</button></form>` : ''}</div>
       ${ready ? '' : `<div class="card"><h2>Configure em 4 passos</h2><p class="muted">Depois disso o robô trabalha sozinho.</p>
         ${steps.map(([ok, label, href]) => `<a class="chk" href="${href}" style="text-decoration:none;color:inherit"><span class="dot ${ok ? 'on' : ''}"></span><span style="${ok ? 'text-decoration:line-through;color:var(--muted)' : 'font-weight:600'}">${label}</span></a>`).join('')}</div>`}
-      <div class="split">
-        <div>${nextCard}
-          <div class="card"><h2>Últimos envios</h2>
+      <div class="home">
+        <div class="a-next">${nextCard || `<div class="card"><h2>Próxima oferta</h2><p class="muted">Quando o robô estiver pronto, a próxima oferta aparece aqui do jeito que vai chegar no WhatsApp.</p></div>`}</div>
+        <div class="a-recent"><div class="card"><h2>Últimos envios</h2>
             ${recent.map((h) => `<div class="item" style="padding:10px 0"><div class="t"><b style="font-weight:600">${esc((h.title || '(mensagem)').slice(0, 80))}</b>
               <small>${h.status === 'sent' ? `${esc(h.dest_name || '')}, ${ago(h.at)}` : `<span class="bad">Não saiu: ${esc((h.error || '').slice(0, 120))}</span>`}</small></div></div>`).join('') || '<p class="muted">Nada enviado ainda.</p>'}
-            <a href="/historico">Ver histórico completo</a></div>
-        </div>
-        <div>
+            <a href="/historico">Ver histórico completo</a></div></div>
+        <div class="a-side">
           <div class="card"><div class="stats">
             <div class="stat"><b>${sentToday}</b><small>enviadas hoje</small></div>
             <div class="stat"><b>${pending}</b><small>na fila</small></div>
@@ -108,7 +107,7 @@ module.exports = (r) => {
             <a class="btn sec small" href="/automacoes/nova" style="margin-top:8px">Nova automação</a></div>
         </div>
       </div>
-      <details><summary>Registro técnico</summary><pre style="margin-top:10px">${logs.map((l) => `${when(l.at)}  ${l.level === 'erro' ? '!' : '·'} ${esc(l.msg)}`).join('\n') || 'Vazio.'}</pre></details>`, { refresh: 60 });
+      <details style="margin-top:20px"><summary>Registro técnico</summary><pre style="margin-top:10px">${logs.map((l) => `${when(l.at)}  ${l.level === 'erro' ? '!' : '·'} ${esc(l.msg)}`).join('\n') || 'Vazio.'}</pre></details>`, { refresh: 60 });
   });
 
   r.post('/acao/pausar-tudo', (ctx) => {
@@ -125,13 +124,13 @@ module.exports = (r) => {
     const scheduled = db.prepare(`SELECT COUNT(*) n FROM queue WHERE automation_id IS NULL AND status='pending' AND send_after>?`).get(Date.now()).n;
     ctx.page('Próximas ofertas', '/ofertas', `<h1>Próximas ofertas</h1>
       <p class="lead">O que cada automação vai enviar a seguir, na ordem certa. ${scheduled ? `Você também tem <a href="/envio-manual">${scheduled} ${scheduled === 1 ? 'mensagem agendada' : 'mensagens agendadas'}</a>.` : ''}</p>
-      ${blocks.map(({ a, items, total }) => `<div class="card"><div class="between"><h2>${esc(a.name)}</h2><small>${total} na fila${a.active ? '' : ', automação pausada'}</small></div>
+      <div class="cards">${blocks.map(({ a, items, total }) => `<div class="card"><div class="between"><h2>${esc(a.name)}</h2><small>${total} na fila${a.active ? '' : ', automação pausada'}</small></div>
         ${items.map((q) => { const pl = store.parse(q.payload, {}); return `<div class="item"><img src="${esc(q.image_url || '')}" alt="" loading="lazy">
           <div class="t"><b>${esc(q.title || (pl.text || '').split('\n').find((l) => l.trim()) || '(mensagem)')}</b>
           ${q.price ? `<span class="price">${require('./ui').brl(pl.price || q.price)}</span>` : ''}
           <div class="row" style="margin-top:8px"><a class="btn small sec" href="/fila/${q.id}">Ver como fica</a>
           <form method="post" action="/fila/${q.id}/enviar"><button class="small">Enviar agora</button></form>
           <form method="post" action="/fila/${q.id}/pular"><button class="small sec">Pular</button></form></div></div></div>`; }).join('') || '<p class="muted">Fila vazia.</p>'}
-        ${total > items.length ? `<a href="/automacoes/${a.id}/fila">Ver as ${total} da fila</a>` : ''}</div>`).join('') || '<div class="card"><h2>Nada na fila</h2><p class="muted">Ligue uma automação ou envie links em <a href="/envio-direto">Enviar links</a>.</p></div>'}`);
+        ${total > items.length ? `<a href="/automacoes/${a.id}/fila">Ver as ${total} da fila</a>` : ''}</div>`).join('') || '<div class="card"><h2>Nada na fila</h2><p class="muted">Ligue uma automação ou envie links em <a href="/envio-direto">Enviar links</a>.</p></div>'}</div>`);
   });
 };

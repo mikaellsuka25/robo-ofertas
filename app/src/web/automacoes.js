@@ -195,7 +195,7 @@ module.exports = (r) => {
     const qn = (id) => db.prepare(`SELECT COUNT(*) n FROM queue WHERE automation_id=? AND status='pending'`).get(id).n;
     const rhythm = (a) => a.cfg.mode === 'imediato' ? 'assim que chega' : `a cada ${a.cfg.interval_min} min`;
     ctx.page('Automações', '/automacoes', `<div class="between" style="margin-bottom:18px"><h1 style="margin:0">Automações</h1><a class="btn" href="/automacoes/nova">Nova automação</a></div>
-      ${list.map((a) => `<div class="card"><div class="between">
+      <div class="cards">${list.map((a) => `<div class="card"><div class="between">
           <div style="min-width:0"><h2 style="margin:0"><a href="/automacoes/${a.id}" style="color:inherit;text-decoration:none">${esc(a.name)}</a></h2>
           <small>${esc(T[a.type])}, ${rhythm(a)}, das ${esc(a.cfg.hour_start)} às ${esc(a.cfg.hour_end)}</small></div>
           <form method="post" action="/automacoes/${a.id}/alternar"><button class="${a.active ? 'sec' : ''}" aria-pressed="${a.active ? 'true' : 'false'}">${a.active ? '<span class="dot on"></span>Ligada' : 'Ligar'}</button></form></div>
@@ -207,7 +207,7 @@ module.exports = (r) => {
           ${a.type === 'busca' ? `<form method="post" action="/automacoes/${a.id}/buscar"><button class="small sec">Buscar ofertas agora</button></form>` : ''}
           ${a.type === 'promo' ? `<a class="btn small sec" href="/automacoes/${a.id}/planilha">Enviar planilha</a>` : ''}
           <form method="post" action="/automacoes/${a.id}/excluir" onsubmit="return confirm('Excluir esta automação e a fila dela?')" style="margin-left:auto"><button class="small danger">Excluir</button></form></div></div>`).join('')
-        || '<div class="card"><h2>Nenhuma automação ainda</h2><p class="muted">Uma automação decide de onde vêm as ofertas, para quais grupos vão e em que ritmo.</p><a class="btn" href="/automacoes/nova">Criar a primeira</a></div>'}`);
+        || '<div class="card"><h2>Nenhuma automação ainda</h2><p class="muted">Uma automação decide de onde vêm as ofertas, para quais grupos vão e em que ritmo.</p><a class="btn" href="/automacoes/nova">Criar a primeira</a></div>'}</div>`);
   });
 
   r.get('/automacoes/nova', async (ctx) => {
