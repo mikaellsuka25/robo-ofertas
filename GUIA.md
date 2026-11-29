@@ -12,6 +12,8 @@ O robô transforma ofertas da Shopee em promoções prontas, com o seu link de a
 
 Para desligar, use **parar-windows.bat**. Para atualizar, repita os passos 2 e 3: suas configurações, grupos e filas continuam salvos.
 
+**Atualização automática:** dê dois cliques em **ativar-atualizacao-automatica.bat** (uma vez só). Todo dia às 04:00 o robô confere o GitHub e, se houver versão nova, se atualiza sozinho. O computador precisa estar ligado e o Docker Desktop aberto nesse horário. O histórico fica em `robo-ofertas-atualizacao.log`, na sua pasta de usuário. Para desligar, use **desativar-atualizacao-automatica.bat**.
+
 ## Ligar num servidor (VPS, 24 horas por dia)
 Contrate uma VPS com Ubuntu 24.04 e 2 GB de RAM. No terminal dela, cole:
 
@@ -19,7 +21,7 @@ Contrate uma VPS com Ubuntu 24.04 e 2 GB de RAM. No terminal dela, cole:
 curl -fsSL https://raw.githubusercontent.com/mikaellsuka25/robo-ofertas/main/instalar.sh | bash -s https://github.com/mikaellsuka25/robo-ofertas
 ```
 
-No fim aparecem o endereço e a senha do painel. O mesmo comando atualiza o robô depois.
+No fim aparecem o endereço e a senha do painel. No servidor, a atualização automática já fica ligada: todo dia às 04:30 ele baixa a versão nova do GitHub, se houver.
 
 ---
 

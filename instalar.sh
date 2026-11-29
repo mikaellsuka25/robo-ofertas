@@ -48,6 +48,14 @@ if command -v ufw >/dev/null 2>&1 && ufw status | grep -q active; then ufw allow
 say "4/4 Ligando tudo (a primeira vez leva uns 3 a 5 minutos)"
 docker compose up -d --build --remove-orphans
 
+# atualização automática toda madrugada (quando instalado pelo GitHub)
+if [ -d "$DIR/.git" ]; then
+  cat > /etc/cron.d/robo-ofertas <<EOF3
+30 4 * * * root cd $DIR && git pull -q --ff-only && docker compose up -d --build --remove-orphans >> /var/log/robo-ofertas-atualizacao.log 2>&1
+EOF3
+  chmod 644 /etc/cron.d/robo-ofertas
+fi
+
 IP="$(curl -fsS -4 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')"
 printf '\n\033[1;32m✅ Pronto!\033[0m\n\n'
 printf '   Abra no navegador:  \033[1mhttp://%s\033[0m\n' "$IP"
