@@ -120,28 +120,58 @@ function idsFromUrl(url) {
   return null;
 }
 
+// Procura o código do produto num texto qualquer (URL, HTML ou JSON da página)
+function idsFromHtml(html) {
+  const t = String(html || '').replace(/\\u002F/gi, '/').replace(/\\\//g, '/').replace(/&amp;/g, '&');
+  const direct = idsFromUrl(t);
+  if (direct) return direct;
+  const a = t.match(/"shopid"\s*:\s*"?(\d+)"?[^{}]{0,200}?"itemid"\s*:\s*"?(\d+)/i);
+  if (a) return { shopId: a[1], itemId: a[2] };
+  const b = t.match(/"itemid"\s*:\s*"?(\d+)"?[^{}]{0,200}?"shopid"\s*:\s*"?(\d+)/i);
+  if (b) return { shopId: b[2], itemId: b[1] };
+  return null;
+}
+
+const BROWSER_HEADERS = {
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
+  Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+  'Accept-Language': 'pt-BR,pt;q=0.9',
+};
+
 // Segue redirecionamentos de links curtos (s.shopee.com.br, shp.ee) até achar o produto
 async function resolveLink(url) {
+  const ids0 = idsFromUrl(url);
+  if (ids0) return { ...ids0, url };
   let current = url;
-  for (let i = 0; i < 6; i++) {
-    const ids = idsFromUrl(current);
-    if (ids) return { ...ids, url: current };
+  const notes = [];
+  // 1) passo a passo, lendo o endereço de cada redirecionamento
+  for (let i = 0; i < 8; i++) {
     let res;
     try {
-      res = await fetch(current, {
-        redirect: 'manual', signal: AbortSignal.timeout(15000),
-        headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124 Mobile Safari/537.36' },
-      });
-    } catch { return { url: current }; }
+      res = await fetch(current, { redirect: 'manual', signal: AbortSignal.timeout(15000), headers: BROWSER_HEADERS });
+    } catch (err) { notes.push(`falha ao abrir (${err.cause && err.cause.code || err.message})`); break; }
     const loc = res.headers.get('location');
-    if (loc) { current = new URL(loc, current).toString(); continue; }
-    // alguns links curtos redirecionam por HTML/JS
+    if (loc) {
+      current = new URL(loc, current).toString();
+      const ids = idsFromUrl(current);
+      if (ids) return { ...ids, url: current };
+      continue;
+    }
     const html = await res.text().catch(() => '');
-    const m = html.match(/https?:\/\/shopee\.com\.br\/[^"'\s<>]+/);
-    if (m && m[0] !== current) { current = m[0].replace(/\\u002F/g, '/'); continue; }
+    const ids = idsFromHtml(html);
+    if (ids) return { ...ids, url: current };
+    notes.push(`HTTP ${res.status}`);
     break;
   }
-  return { ...(idsFromUrl(current) || {}), url: current };
+  // 2) deixa o próprio Node seguir todos os redirecionamentos e olha onde parou
+  try {
+    const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(20000), headers: BROWSER_HEADERS });
+    const ids = idsFromUrl(res.url) || idsFromHtml(await res.text().catch(() => ''));
+    if (ids) return { ...ids, url: res.url };
+    current = res.url || current;
+    notes.push(`seguindo: HTTP ${res.status}`);
+  } catch (err) { notes.push(`seguindo: ${err.cause && err.cause.code || err.message}`); }
+  return { url: current, note: notes.join(', ') };
 }
 
 // Converte o formato da Shopee para o formato do robô
@@ -167,4 +197,4 @@ function normalize(node) {
   };
 }
 
-module.exports = { searchOffers, productById, shortLink, normalize, signHeader, gql, findLinks, idsFromUrl, resolveLink, SHOPEE_URL_RE };
+module.exports = { searchOffers, productById, shortLink, normalize, signHeader, gql, findLinks, idsFromUrl, idsFromHtml, resolveLink, SHOPEE_URL_RE };

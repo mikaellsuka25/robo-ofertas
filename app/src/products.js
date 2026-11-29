@@ -46,10 +46,23 @@ async function fromLink(url, { source = 'direto', subId, hintTitle } = {}) {
       if (err.fatal) throw err;
       store.log('erro', `Dados do produto: ${err.message}`);
     }
-  } else {
-    store.log('erro', `Dados do produto: não achei o código do produto no link. O link parou em: ${String(resolved.url || url).slice(0, 200)}`);
+  } else if (hintTitle) {
+    // não deu para abrir o link: procura pelo nome escrito na mensagem e só aceita se for quase igual
+    try {
+      const { similarity } = require('./text');
+      const found = await shopee.searchOffers({ keyword: String(hintTitle).slice(0, 80), sortType: 1, limit: 30 });
+      const best = found.map((n) => ({ n, sim: similarity(hintTitle, n.productName) })).sort((x, y) => y.sim - x.sim)[0];
+      if (best && best.sim >= 0.8) {
+        p = shopee.normalize(best.n);
+        p.origin_url = null; // o link continua sendo o da mensagem
+        store.log('info', `Dados do produto achados pelo nome: ${best.n.productName}`);
+      }
+    } catch (err) { if (err.fatal) throw err; }
   }
-  const canonical = (p && p.origin_url) || (resolved.shopId ? `https://shopee.com.br/product/${resolved.shopId}/${resolved.itemId}` : resolved.url || url);
+  if (!p && !(resolved.shopId && resolved.itemId)) {
+    store.log('erro', `Dados do produto: não achei o código do produto no link. O link parou em: ${String(resolved.url || url).slice(0, 200)}${resolved.note ? ` (${resolved.note})` : ''}`);
+  }
+  const canonical = (resolved.shopId && p && p.origin_url) ? p.origin_url : (resolved.shopId ? `https://shopee.com.br/product/${resolved.shopId}/${resolved.itemId}` : (resolved.url || url));
   let link;
   try {
     link = await shopee.shortLink(canonical, subId ? [subId] : undefined);
