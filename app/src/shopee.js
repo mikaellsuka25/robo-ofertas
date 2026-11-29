@@ -77,9 +77,11 @@ async function shortLink(originUrl, subIds) {
   const store = require('./db');
   const ids = (subIds && subIds.length ? subIds : [store.get('shopee_subid') || 'robo'])
     .map((s) => String(s).replace(/[^A-Za-z0-9]/g, '').slice(0, 50)).filter(Boolean);
-  const query = `mutation($url:String!,$subIds:[String]){
-    generateShortLink(input:{originUrl:$url, subIds:$subIds}){ shortLink } }`;
-  const data = await gql(query, { url: originUrl, subIds: ids });
+  // os Sub IDs vão escritos direto na consulta (só letras e números), sem declarar o tipo da variável:
+  // a Shopee recusa "[String]" e o tipo exato que ela espera não é documentado
+  const query = `mutation($url:String!){
+    generateShortLink(input:{originUrl:$url, subIds:${JSON.stringify(ids)}}){ shortLink } }`;
+  const data = await gql(query, { url: originUrl });
   return data.generateShortLink.shortLink;
 }
 

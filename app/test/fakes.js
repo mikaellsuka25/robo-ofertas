@@ -38,8 +38,9 @@ function startFakes({ secret = 'segredo' } = {}) {
       }
       const q = JSON.parse(body);
       if (q.query.includes('generateShortLink')) {
+        if (/\$subIds/.test(q.query)) return json(200, { errors: [{ message: 'Variable "$subIds" of type "[String]" used in position expecting type "[String!]"' }] });
         const h = crypto.createHash('md5').update(q.variables.url).digest('hex').slice(0, 6);
-        return json(200, { data: { generateShortLink: { shortLink: `https://s.shopee.com.br/aff${h}?sub=${(q.variables.subIds || []).join(',')}` } } });
+        return json(200, { data: { generateShortLink: { shortLink: `https://s.shopee.com.br/aff${h}?sub=${JSON.parse((q.query.match(/subIds:(\[[^\]]*\])/) || [])[1] || '[]').join(',')}` } } });
       }
       const byId = q.query.match(/shopId:(\d+), itemId:(\d+)/);
       if (byId) {
