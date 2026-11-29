@@ -60,7 +60,7 @@ async function pollOnce() {
       ON CONFLICT(id) DO UPDATE SET name=excluded.name`).run(id, 'telegram', m.chat.title || m.chat.username || String(m.chat.id), '', Date.now());
     store.log('info', `Telegram vinculado: ${m.chat.title || m.chat.id}`);
     linked++;
-    try { await api('sendMessage', { chat_id: m.chat.id, text: '✅ Grupo vinculado ao Robô de Ofertas.' }); } catch {}
+    try { await api('sendMessage', { chat_id: m.chat.id, text: '✅ Grupo vinculado ao Ofertandu.' }); } catch {}
   }
   return linked;
 }

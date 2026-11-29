@@ -1,10 +1,10 @@
 @echo off
 chcp 65001 >nul
-title Robo de Ofertas
+title Ofertandu
 cd /d "%~dp0"
 
 echo.
-echo  ==== Robo de Ofertas (teste no computador) ====
+echo  ==== Ofertandu (teste no computador) ====
 echo.
 
 docker version >nul 2>&1

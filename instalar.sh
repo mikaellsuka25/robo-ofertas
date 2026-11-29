@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instalador do Robô de Ofertas — rode no servidor (Ubuntu) como root:
+# Instalador do Ofertandu — rode no servidor (Ubuntu) como root:
 #   bash instalar.sh
 # ou, se o código estiver no GitHub:
 #   curl -fsSL https://raw.githubusercontent.com/mikaellsuka25/robo-ofertas/main/instalar.sh | bash -s https://github.com/mikaellsuka25/robo-ofertas

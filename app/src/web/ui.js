@@ -21,7 +21,7 @@ const sectionOf = (active) => SECTIONS.find((s) => s.tabs.some(([h]) => h === ac
 const icon = (d, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 
 const CSS = `
-@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Figtree:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Figtree:wght@400;500;600;700&family=Poppins:wght@600&display=swap');
 :root{--paper:#f6f7f9;--white:#fff;--ink:#1b1f2a;--ink2:#4a5263;--muted:#737b8c;--line:#e3e6eb;--line2:#eef0f3;
  --wine:#7b1838;--wine2:#5f1129;--wine-soft:#f8eef2;--bubble:#dcf8c6;--chat:#efeae2;--tag:#ffd84d;--ok:#13804b;--bad:#c0262d;--warn:#a35d00;
  --r-s:8px;--r-m:12px;--r-l:18px;--display:'Bricolage Grotesque',Figtree,system-ui,sans-serif}
@@ -32,8 +32,9 @@ a{color:var(--wine)}
 :focus-visible{outline:3px solid rgba(123,24,56,.35);outline-offset:2px;border-radius:6px}
 .shell{display:flex;min-height:100vh}
 .rail{width:224px;flex:0 0 224px;background:var(--white);border-right:1px solid var(--line);padding:22px 14px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px}
-.brand{font-family:var(--display);font-weight:800;font-size:17px;white-space:nowrap;letter-spacing:-.4px;padding:0 10px 18px;color:var(--ink);text-decoration:none;display:flex;align-items:center;gap:9px}
-.brand b{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:var(--wine);color:#fff;font-size:15px}
+.brand{display:block;padding:2px 10px 20px;text-decoration:none}
+.logo{font-family:Poppins,var(--display);font-weight:600;font-size:27px;line-height:1;letter-spacing:-.6px;background:linear-gradient(90deg,#7b1838 0%,#b3264f 55%,#e0457a 100%);-webkit-background-clip:text;background-clip:text;color:transparent;display:inline-block;padding-bottom:3px}
+.mtop{display:none}
 .rail a.nav{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:var(--r-m);color:var(--ink2);text-decoration:none;font-weight:600}
 .rail a.nav:hover{background:var(--paper);color:var(--ink)}
 .rail a.nav.on{background:var(--wine);color:#fff}
@@ -118,7 +119,8 @@ code{background:var(--line2);border-radius:5px;padding:1px 5px;font-size:13px}
 .cards{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(460px,1fr));align-items:start}.cards>.card{margin-bottom:0}
 .bottom{display:none}
 @media(max-width:860px){
- .rail{display:none}main{padding:18px 16px 96px}h1{font-size:28px}
+ .rail{display:none}main{padding:18px 16px 96px}
+ .mtop{display:block;margin:0 0 14px;text-decoration:none}.mtop .logo{font-size:24px}h1{font-size:28px}
  .card{padding:16px;border-radius:var(--r-m)}
  .bottom{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:20;background:#fff;border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
  .bottom a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11.5px;font-weight:600;color:var(--muted);text-decoration:none;padding:4px 0}
@@ -139,9 +141,9 @@ function layout(title, active, body, { refresh } = {}) {
     ? `<nav class="tabs" aria-label="${esc(sec.label)}">${sec.tabs.map(([h, l]) => `<a href="${h}" class="${h === active ? 'on' : ''}">${l}</a>`).join('')}</nav>` : '';
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#7b1838">${refresh ? `<meta http-equiv="refresh" content="${refresh}">` : ''}
-<title>${esc(title)} · Robô de Ofertas</title><style>${CSS}</style></head><body>
-<div class="shell"><nav class="rail" aria-label="Menu"><a class="brand" href="/"><b>🤖</b>Robô de Ofertas</a>${rail}<div class="foot"><a href="/sair">Sair</a></div></nav>
-<main>${tabs}${body}</main></div><nav class="bottom" aria-label="Menu">${bottom}</nav></body></html>`;
+<title>${esc(title)} · Ofertandu</title><style>${CSS}</style></head><body>
+<div class="shell"><nav class="rail" aria-label="Menu"><a class="brand" href="/" aria-label="Ofertandu, início"><span class="logo">ofertandu</span></a>${rail}<div class="foot"><a href="/sair">Sair</a></div></nav>
+<main><a class="mtop" href="/"><span class="logo">ofertandu</span></a>${tabs}${body}</main></div><nav class="bottom" aria-label="Menu">${bottom}</nav></body></html>`;
 }
 
 function flash(url) {

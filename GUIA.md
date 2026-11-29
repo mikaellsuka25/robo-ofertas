@@ -1,4 +1,4 @@
-# Robô de Ofertas: guia
+# Ofertandu: guia
 
 O robô transforma ofertas da Shopee em promoções prontas, com o seu link de afiliado, e envia para os seus grupos de WhatsApp e Telegram. Ele faz o mesmo que a Promium faz para a Shopee, rodando no seu computador ou num servidor seu.
 

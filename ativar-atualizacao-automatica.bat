@@ -2,7 +2,7 @@
 chcp 65001 >nul
 cd /d "%~dp0"
 echo.
-echo  ==== Atualizacao automatica do Robo de Ofertas ====
+echo  ==== Atualizacao automatica do Ofertandu ====
 echo.
 schtasks /Create /F /TN "Robo de Ofertas - atualizar" /SC DAILY /ST 04:00 /TR "powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"%~dp0windows\atualizar-windows.ps1\"" >nul
 if errorlevel 1 (
