@@ -66,10 +66,14 @@ async function searchOffers({ keyword, sortType = 2, page = 1, limit = 50 }) {
 async function productById(shopId, itemId) {
   const s = String(shopId).replace(/\D/g, ''), i = String(itemId).replace(/\D/g, '');
   if (!s || !i) return null;
-  const query = `query{ productOfferV2(shopId:${s}, itemId:${i}, page:1, limit:1){ nodes{ ${OFFER_FIELDS} } } }`;
-  const data = await gql(query);
-  const nodes = (data && data.productOfferV2 && data.productOfferV2.nodes) || [];
-  return nodes[0] || null;
+  // 1ª tentativa: loja + produto; 2ª: só o produto (alguns itens só aparecem assim)
+  for (const args of [`shopId:${s}, itemId:${i}`, `itemId:${i}`]) {
+    const data = await gql(`query{ productOfferV2(${args}, page:1, limit:5){ nodes{ ${OFFER_FIELDS} } } }`);
+    const nodes = (data && data.productOfferV2 && data.productOfferV2.nodes) || [];
+    const hit = nodes.find((n) => String(n.itemId) === i) || null;
+    if (hit) return hit;
+  }
+  return null;
 }
 
 // Transforma qualquer link da Shopee em link de afiliado curto

@@ -155,6 +155,29 @@ function captureCta(text) {
   if (!first || /https?:\/\//.test(first) || /r\$\s*\d/i.test(first)) return '';
   return first.replace(/[*_~]/g, '').trim();
 }
+// Quando a Shopee não devolve os dados do produto, lê da própria mensagem: nome, preço "de" e "por"
+function infoFromText(text) {
+  const lines = String(text || '').split('\n').map((l) => l.replace(/[*_~]/g, '').trim()).filter(Boolean);
+  const money = (l) => (l.match(/r\$\s*[\d.,]+/gi) || []).map(parsePrice).filter(Boolean);
+  let price = null, old_price = null;
+  for (const l of lines) {
+    const v = money(l);
+    if (!v.length) continue;
+    if (/\bde\b|antes|era/i.test(l) && !/\bpor\b/i.test(l)) old_price = old_price || v[0];
+    else if (/\bpor\b|agora|sai|apenas|só/i.test(l)) price = price || v[v.length - 1];
+    else if (v.length >= 2) { old_price = old_price || Math.max(...v); price = price || Math.min(...v); }
+    else price = price || v[0];
+  }
+  if (price && old_price && old_price <= price) old_price = null;
+  const ok = (l) => !/https?:\/\//i.test(l) && !/r\$\s*\d/i.test(l) && !/cupo[mn]|compre|link|clique|aproveit|frete/i.test(l)
+    && l.replace(/[^\p{L}]/gu, '').length >= 8 && l !== l.toLocaleUpperCase('pt-BR');
+  const cands = lines.filter(ok);
+  // a 1ª linha costuma ser a chamada ("Achadinho do dia"): só vale como nome se não houver outra
+  const name = cands.length > 1 && cands[0] === lines[0] ? cands[1] : cands[0];
+  const title = name ? name.replace(/^[^\p{L}\p{N}]+/u, '').trim() : null;
+  return { title, price, old_price, discount: price && old_price ? Math.round((1 - price / old_price) * 100) : 0 };
+}
+
 function captureCoupon(text) {
   const m = String(text || '').match(/cupo[mn]\s*:?\s*\*?([A-Z0-9]{4,20})\*?/i);
   return m ? m[1].toUpperCase() : '';
@@ -226,6 +249,18 @@ async function handleForAutomation(a, instance, data, text) {
     let p;
     try { p = await products.fromLink(link, { source: a.type, subId: a.type }); }
     catch (err) { failHistory(a, err.message, link); continue; }
+    let ownImage = null;
+    if (!p.title) {
+      // a Shopee não mandou nome/preço: usa o que está escrito na mensagem original
+      const info = infoFromText(text);
+      if (!info.title) { failHistory(a, 'A Shopee não mandou os dados deste produto e a mensagem não tem o nome dele.', link); continue; }
+      db.prepare('UPDATE products SET title=?, price=COALESCE(?,price), old_price=COALESCE(?,old_price), discount=? WHERE id=?')
+        .run(info.title, info.price, info.old_price, info.discount, p.id);
+      p = products.getProduct(p.id);
+      log('info', `${a.name}: dados do produto lidos da própria mensagem (${info.title}).`);
+      // sem foto da Shopee: aproveita a foto da mensagem, se tiver
+      if (!p.image_url && !img) ownImage = await captureImage(instance, data);
+    }
     const price = tags.price || p.price;
     const reason = checkFilters(c.filters, { text: `${p.title || ''}\n${text}`, price, discount: p.discount });
     if (reason) { failHistory(a, `Filtro: ${reason}`, p.title || link); continue; }
@@ -239,6 +274,7 @@ async function handleForAutomation(a, instance, data, text) {
       if (c.capture_coupon) { const code = captureCoupon(text); if (code) payload.coupon = { code, kind: 'pct', value: 0 }; }
       if (img) Object.assign(payload, img, { keep_image: true, media: 'imagem' });
     }
+    if (ownImage) Object.assign(payload, ownImage, { keep_image: true, media: 'imagem' });
     const item = dispatch.enqueue({ automation_id: a.id, product_id: p.id, payload });
     await afterEnqueue(a, item);
   }
@@ -339,4 +375,4 @@ function start() {
   setTimeout(() => tick(), 15000);
 }
 
-module.exports = { start, tick, collect, plan, onWebhook, parseTags, captureCta, captureCoupon, removeCta, withinHours, score, sentTodayFor, nextSendAt };
+module.exports = { start, tick, collect, plan, onWebhook, parseTags, captureCta, captureCoupon, removeCta, infoFromText, withinHours, score, sentTodayFor, nextSendAt };

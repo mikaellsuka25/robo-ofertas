@@ -159,6 +159,29 @@ test('monitoramento: captura cupom e imagem; filtro bloqueia', async () => {
   store.saveAutomation({ ...store.getAutomation(id), active: false });
 });
 
+test('monitoramento: Shopee sem dados do produto → usa nome, preço e foto da mensagem; sem nome → não envia', async () => {
+  const id = store.saveAutomation({ name: 'Monitor 2', type: 'monitor', active: true, cfg: {
+    monitored: ['889@g.us'], dest: ['111@g.us'], mode: 'imediato', capture_image: false,
+    templates: [], hour_start: '00:00', hour_end: '00:00' } });
+  const before = F.state.sent.length;
+  await engine.onWebhook({ event: 'messages.upsert', instance: 'robo', data: {
+    key: { id: 'N1', remoteJid: '889@g.us' },
+    message: { imageMessage: { caption: '*OLHA ESSE PREÇO*\n\n🛍️ Kit 3 Toalhas de Banho Gigante Algodão\n\nDe ~R$ 129,90~\n*Por R$ 59,90* 🔥\n\nhttps://shopee.com.br/product/777/666' } } } });
+  const s = sentSince(before);
+  assert.strictEqual(s.length, 1);
+  const txt = s[0].body.caption || s[0].body.text;
+  assert.match(txt, /Kit 3 Toalhas de Banho/);
+  assert.match(txt, /Por R\$ 59,90/);
+  assert.match(txt, /De ~R\$ 129,90~/);
+  assert.strictEqual(s[0].type, 'sendMedia', 'sem foto da Shopee, usa a foto da mensagem');
+  await engine.onWebhook({ event: 'messages.upsert', instance: 'robo', data: {
+    key: { id: 'N2', remoteJid: '889@g.us' }, message: { conversation: 'OLHA ISSO\nhttps://shopee.com.br/product/777/665' } } });
+  assert.strictEqual(sentSince(before).length, 1, 'sem nome do produto não manda mensagem vazia');
+  const h = store.db.prepare(`SELECT error FROM history WHERE automation_id=? AND status='failed' ORDER BY id DESC`).get(id);
+  assert.match(h.error, /não mandou os dados/);
+  store.saveAutomation({ ...store.getAutomation(id), active: false });
+});
+
 test('clone: troca os links, tira a chamada antiga e põe chamada de IA', async () => {
   store.set('ai_key', 'chave-ia');
   store.saveAutomation({ name: 'Clone', type: 'clone', active: true, cfg: {
