@@ -5,14 +5,29 @@ const { family } = require('./text');
 
 const API = () => (process.env.ANTHROPIC_API || 'https://api.anthropic.com').replace(/\/$/, '');
 
+// A chave de IA é uma só, do dono do sistema (fica escondida dos clientes).
+// Cada cliente tem um limite diário de chamadas para o custo não fugir do controle.
+const aiKey = () => (store.contas.mget('ai_key') || '').trim() || (store.contas.current().id === 1 ? (store.get('ai_key') || '').trim() : '');
+function useQuota() {
+  const acc = store.contas.current();
+  if (acc.is_admin) return true;
+  const limit = Number(store.contas.mget('ai_daily_limit')) || 0;
+  const key = `ai_uso_${new Date().toISOString().slice(0, 10)}`;
+  const used = Number(store.get(key)) || 0;
+  if (limit && used >= limit) return false;
+  store.set(key, used + 1);
+  return true;
+}
+
 async function askClaude(prompt, maxTokens = 80) {
-  const key = (store.get('ai_key') || '').trim();
+  const key = aiKey();
   if (!key) return null;
+  if (!useQuota()) return null;
   const res = await fetch(`${API()}/v1/messages`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
     body: JSON.stringify({
-      model: store.get('ai_model') || 'claude-haiku-5-5', max_tokens: maxTokens,
+      model: store.contas.mget('ai_model') || 'claude-haiku-5-5', max_tokens: maxTokens,
       messages: [{ role: 'user', content: prompt }],
     }),
     signal: AbortSignal.timeout(30000),
@@ -50,4 +65,4 @@ async function cta(product) {
 const upper = (s) => String(s || '').toLocaleUpperCase('pt-BR');
 const sentence = (s) => { const t = String(s || '').toLocaleLowerCase('pt-BR'); return t.charAt(0).toLocaleUpperCase('pt-BR') + t.slice(1); };
 
-module.exports = { cta, askClaude, upper, sentence };
+module.exports = { cta, askClaude, upper, sentence, aiKey };

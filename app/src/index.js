@@ -11,8 +11,13 @@ telegram.start();
 
 // WhatsApp: as mensagens dos grupos chegam direto para as automações
 wa.onMessage(engine.onWebhook);
-wa.startAll(dispatch.listInstances().map((i) => i.name))
-  .then(() => store.log('info', 'WhatsApp iniciado.'))
-  .catch((err) => store.log('erro', `WhatsApp: ${err.message}`));
+(async () => {
+  const { contas } = store;
+  for (const acc of contas.listAccounts().filter(contas.accountOk)) {
+    await contas.runAs(acc, () => wa.startAll(dispatch.listInstances().map((i) => i.name))
+      .catch((err) => store.log('erro', `WhatsApp: ${err.message}`)));
+  }
+  store.log('info', 'WhatsApp iniciado.');
+})();
 
 process.on('unhandledRejection', (err) => store.log('erro', `Inesperado: ${err && err.message}`));

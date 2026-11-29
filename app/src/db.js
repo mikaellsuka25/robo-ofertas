@@ -1,12 +1,27 @@
-// Banco de dados local (SQLite embutido no Node, sem instalar nada)
+// Banco de dados local (SQLite embutido no Node, sem instalar nada).
+// Cada cliente tem o próprio arquivo de banco; "db" sempre aponta para o da conta atual (ver contas.js).
 const { DatabaseSync } = require('node:sqlite');
 const path = require('node:path');
-const fs = require('node:fs');
+const contas = require('./contas');
 
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
-fs.mkdirSync(path.join(DATA_DIR, 'uploads'), { recursive: true });
+const open = new Map(); // id da conta → DatabaseSync
+function cur() {
+  const acc = contas.current();
+  let d = open.get(acc.id);
+  if (!d) {
+    d = new DatabaseSync(path.join(contas.dirOf(acc), 'robo.db'));
+    open.set(acc.id, d);
+    initSchema(d);
+    contas.runAs(acc, () => migrateV1());
+  }
+  return d;
+}
+const db = {
+  prepare: (sql) => cur().prepare(sql),
+  exec: (sql) => cur().exec(sql),
+};
 
-const db = new DatabaseSync(path.join(DATA_DIR, 'robo.db'));
+function initSchema(db) {
 db.exec(`
   PRAGMA journal_mode = WAL;
   PRAGMA busy_timeout = 5000;
@@ -103,8 +118,9 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS seen_messages (id TEXT PRIMARY KEY, at INTEGER);
 `);
 
-// Se o robô reiniciou no meio de um envio, a mensagem volta para a fila
-db.exec(`UPDATE queue SET status='pending' WHERE status='sending'`);
+  // Se o robô reiniciou no meio de um envio, a mensagem volta para a fila
+  db.exec(`UPDATE queue SET status='pending' WHERE status='sending'`);
+}
 
 const DEFAULT_TEMPLATE =
   '*{cta_ia}*\n\n' +
@@ -164,15 +180,6 @@ function all() {
   return out;
 }
 function num(key) { return Number(get(key)) || 0; }
-
-function log(level, msg) {
-  const line = `[${new Date().toISOString()}] ${level.toUpperCase()} ${msg}`;
-  console.log(line);
-  try {
-    db.prepare('INSERT INTO logs(at, level, msg) VALUES(?, ?, ?)').run(Date.now(), level, String(msg).slice(0, 1000));
-    db.prepare('DELETE FROM logs WHERE id < (SELECT MAX(id) - 1000 FROM logs)').run();
-  } catch {}
-}
 
 const parse = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
 
@@ -282,9 +289,40 @@ function migrateV1() {
   }
   set('schema_version', '2');
 }
-migrateV1();
 
-module.exports = {
-  db, get, set, all, num, log, parse, DEFAULTS, DATA_DIR, DEFAULT_TEMPLATE,
+function log(level, msg) {
+  const acc = contas.current();
+  const line = `[${new Date().toISOString()}]${acc.id !== 1 ? ` [${acc.slug}]` : ''} ${level.toUpperCase()} ${msg}`;
+  console.log(line);
+  try {
+    db.prepare('INSERT INTO logs(at, level, msg) VALUES(?, ?, ?)').run(Date.now(), level, String(msg).slice(0, 1000));
+    db.prepare('DELETE FROM logs WHERE id < (SELECT MAX(id) - 1000 FROM logs)').run();
+  } catch {}
+}
+
+// Endereço público das páginas (vitrine, gerador, rotador) da conta atual
+function publicBase() {
+  const acc = contas.current();
+  const base = (contas.mget('public_url') || get('public_url') || '').replace(/\/$/, '');
+  if (!base) return '';
+  return acc.id === 1 ? base : `${base}/c/${acc.slug}`;
+}
+
+const exported = {
+  db, get, set, all, num, log, parse, DEFAULTS, DEFAULT_TEMPLATE, publicBase, contas,
   AUTOMATION_DEFAULTS, AUTOMATION_TYPES, automationConfig, getAutomation, listAutomations, saveAutomation,
 };
+// Uma vez só: a chave de IA e o endereço público do dono passam a valer para o sistema todo
+if (!contas.mget('migrou_master')) {
+  contas.runAs(contas.getAccount(1), () => {
+    for (const k of ['ai_key', 'ai_model', 'public_url']) {
+      const r = db.prepare('SELECT value FROM settings WHERE key=?').get(k);
+      if (r && r.value) contas.mset(k, r.value);
+    }
+  });
+  contas.mset('migrou_master', '1');
+}
+
+// Pasta de dados da conta atual (uploads, sessões do WhatsApp)
+Object.defineProperty(exported, 'DATA_DIR', { get: () => contas.dirOf(contas.current()), enumerable: true });
+module.exports = exported;

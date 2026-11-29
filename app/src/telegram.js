@@ -43,13 +43,15 @@ async function send(chatId, { text, image, preview = true }) {
 }
 
 // Lê as mensagens enviadas ao bot procurando "/link CODIGO"
-let offset = 0, running = false;
+const offsets = new Map(); // por cliente
+let running = false;
 async function pollOnce() {
   if (!token()) return 0;
-  const updates = await api('getUpdates', { offset, timeout: 0, allowed_updates: ['message', 'channel_post', 'my_chat_member'] });
+  const me = store.contas.current().id;
+  const updates = await api('getUpdates', { offset: offsets.get(me) || 0, timeout: 0, allowed_updates: ['message', 'channel_post', 'my_chat_member'] });
   let linked = 0;
   for (const u of updates) {
-    offset = u.update_id + 1;
+    offsets.set(me, u.update_id + 1);
     const m = u.message || u.channel_post;
     if (!m || !m.text) continue;
     const match = m.text.trim().match(/^\/link(?:@\w+)?\s+(\S+)/i);
@@ -70,7 +72,12 @@ function start() {
   running = true;
   (async function loop() {
     for (;;) {
-      try { if (token()) await pollOnce(); } catch (err) { if (!/token/.test(err.message)) store.log('erro', err.message); }
+      const { contas } = store;
+      for (const acc of contas.listAccounts().filter(contas.accountOk)) {
+        await contas.runAs(acc, async () => {
+          try { if (token()) await pollOnce(); } catch (err) { if (!/token/.test(err.message)) store.log('erro', err.message); }
+        });
+      }
       await new Promise((r) => setTimeout(r, 15000));
     }
   })();

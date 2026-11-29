@@ -46,7 +46,7 @@ module.exports = (r) => {
       <div class="card"><h2>Chamada (CTA)</h2>
         <form method="post" action="/textos/cta">
         ${select('cta_mode', 'Frases prontas (quando não há IA)', s.cta_mode, [['neutras', 'Neutras: servem para qualquer produto (recomendado)'], ['tipo', 'Por tipo de produto (cadeira, toalha, espelho…)']])}
-        ${area('cta_guide', 'Como a chamada deve ser escrita', s.cta_guide, { rows: 4, hint: 'Tom, público, bordões e o que evitar. Vale quando há uma chave de IA em Credenciais; sem chave, o robô usa o banco de frases prontas por tipo de produto.' })}
+        ${area('cta_guide', 'Como a chamada deve ser escrita', s.cta_guide, { rows: 4, hint: 'Tom, público, bordões e o que evitar. Usado pela IA que escreve a chamada de cada produto. Se a IA estiver fora do ar, o robô usa as frases prontas.' })}
         ${field('coupon_phrase', 'Frase do cupom ({cupom_texto})', s.coupon_phrase, { hint: 'Use {codigo} e {valor}. Ex.: 🎟️ Use o cupom *{codigo}* e ganhe {valor} OFF', attrs: 'maxlength="300"' })}
         <p><button>Salvar</button></p></form></div>`);
   });

@@ -12,12 +12,19 @@ const SECTIONS = [
   { key: 'grupos', label: 'Grupos e números', short: 'Grupos', icon: 'M8 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM16.5 11a3 3 0 100-6M2 20c.6-3.4 3-5 6-5s5.4 1.6 6 5M16 15c2.8 0 5 1.6 5.6 5', tabs: [
     ['/grupos', 'Grupos'], ['/instancias', 'Números'], ['/telegram', 'Telegram'], ['/modo-envio', 'Como enviar']] },
   { key: 'ajustes', label: 'Ajustes', icon: 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4', tabs: [
-    ['/textos', 'Textos'], ['/cupons', 'Cupons'], ['/tags', 'Tags'], ['/credenciais', 'Chaves'], ['/vitrine', 'Vitrine'], ['/gerador', 'Gerador de links'], ['/rotador', 'Rotador']] },
+    ['/textos', 'Textos'], ['/cupons', 'Cupons'], ['/tags', 'Tags'], ['/credenciais', 'Chaves'], ['/vitrine', 'Vitrine'], ['/gerador', 'Gerador de links'], ['/rotador', 'Rotador'], ['/conta', 'Minha conta']] },
+  { key: 'admin', label: 'Clientes', admin: true, icon: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c.8-4 4-6 8-6s7.2 2 8 6', tabs: [
+    ['/admin', 'Clientes'], ['/admin/sistema', 'Sistema']] },
 ];
+const visibleSections = () => {
+  let acc = null;
+  try { acc = require('../contas').current(); } catch {}
+  return SECTIONS.filter((s) => !s.admin || (acc && acc.is_admin && !acc._as));
+};
 // lista plana (usada nos testes)
 const MENU = SECTIONS.map((s) => [s.label, s.tabs]);
 
-const sectionOf = (active) => SECTIONS.find((s) => s.tabs.some(([h]) => h === active)) || null;
+const sectionOf = (active) => visibleSections().find((s) => s.tabs.some(([h]) => h === active)) || null;
 const icon = (d, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 
 const CSS = `
@@ -38,7 +45,8 @@ a{color:var(--wine)}
 .rail a.nav{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:var(--r-m);color:var(--ink2);text-decoration:none;font-weight:600}
 .rail a.nav:hover{background:var(--paper);color:var(--ink)}
 .rail a.nav.on{background:var(--wine);color:#fff}
-.rail .foot{margin-top:auto;font-size:13px;padding:0 12px}.rail .foot a{color:var(--muted);text-decoration:none}
+.rail .foot{margin-top:auto;font-size:13px;padding:0 12px}.rail .foot a{color:var(--muted);text-decoration:none}.who{font-weight:600;color:var(--ink2);margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.asbar{background:#fff4d6;border:1px solid #f0d98a;border-radius:var(--r-m);padding:10px 14px;margin-bottom:16px;font-size:14px}
 main{flex:1;min-width:0;padding:30px 34px 60px}
 main form>.card,main>.narrow{max-width:980px}
 .tabs{display:flex;gap:2px;overflow-x:auto;margin:-6px 0 24px;border-bottom:1px solid var(--line);scrollbar-width:none}
@@ -135,15 +143,20 @@ code{background:var(--line2);border-radius:5px;padding:1px 5px;font-size:13px}
 
 function layout(title, active, body, { refresh } = {}) {
   const sec = sectionOf(active);
-  const rail = SECTIONS.map((s) => `<a class="nav ${sec && sec.key === s.key ? 'on' : ''}" href="${s.tabs[0][0]}">${icon(s.icon)}${s.label}</a>`).join('');
-  const bottom = SECTIONS.map((s) => `<a class="${sec && sec.key === s.key ? 'on' : ''}" href="${s.tabs[0][0]}">${icon(s.icon, 22)}${s.short || s.label}</a>`).join('');
+  const SECS = visibleSections();
+  let acc = null;
+  try { acc = require('../contas').current(); } catch {}
+  const who = acc ? `<div class="who">${esc(acc.name || acc.email)}</div>` : '';
+  const banner = acc && acc._as ? `<div class="asbar">Você está na conta de <b>${esc(acc.name || acc.email)}</b>. <a href="/admin/voltar">Voltar para a minha</a></div>` : '';
+  const rail = SECS.map((s) => `<a class="nav ${sec && sec.key === s.key ? 'on' : ''}" href="${s.tabs[0][0]}">${icon(s.icon)}${s.label}</a>`).join('');
+  const bottom = SECS.map((s) => `<a class="${sec && sec.key === s.key ? 'on' : ''}" href="${s.tabs[0][0]}">${icon(s.icon, 22)}${s.short || s.label}</a>`).join('');
   const tabs = sec && sec.tabs.length > 1
     ? `<nav class="tabs" aria-label="${esc(sec.label)}">${sec.tabs.map(([h, l]) => `<a href="${h}" class="${h === active ? 'on' : ''}">${l}</a>`).join('')}</nav>` : '';
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#7b1838">${refresh ? `<meta http-equiv="refresh" content="${refresh}">` : ''}
 <title>${esc(title)} · Ofertandu</title><style>${CSS}</style></head><body>
-<div class="shell"><nav class="rail" aria-label="Menu"><a class="brand" href="/" aria-label="Ofertandu, início"><span class="logo">ofertandu</span></a>${rail}<div class="foot"><a href="/sair">Sair</a></div></nav>
-<main><a class="mtop" href="/"><span class="logo">ofertandu</span></a>${tabs}${body}</main></div><nav class="bottom" aria-label="Menu">${bottom}</nav></body></html>`;
+<div class="shell"><nav class="rail" aria-label="Menu"><a class="brand" href="/" aria-label="Ofertandu, início"><span class="logo">ofertandu</span></a>${rail}<div class="foot">${who}<a href="/sair">Sair</a></div></nav>
+<main>${banner}<a class="mtop" href="/"><span class="logo">ofertandu</span></a>${tabs}${body}</main></div><nav class="bottom" aria-label="Menu">${bottom}</nav></body></html>`;
 }
 
 function flash(url) {

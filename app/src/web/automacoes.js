@@ -20,15 +20,18 @@ const DESCR = {
 };
 
 // Grupos do WhatsApp (para escolher origem/monitorados), com cache curto
-let groupCache = { at: 0, list: [] };
+const groupCaches = new Map(); // por cliente
 async function allGroups() {
+  const me = store.contas.current().id;
+  const groupCache = groupCaches.get(me) || { at: 0, list: [] };
   if (Date.now() - groupCache.at < 120000 && groupCache.list.length) return groupCache.list;
   const map = new Map();
   for (const i of dispatch.listInstances()) {
     try { for (const g of await wa.groups(i.name)) map.set(g.id, g); } catch {}
   }
-  groupCache = { at: Date.now(), list: [...map.values()].sort((a, b) => a.name.localeCompare(b.name)) };
-  return groupCache.list;
+  const list = [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
+  groupCaches.set(me, { at: Date.now(), list });
+  return list;
 }
 
 function groupSelect(name, selected, groups, { multiple = false, max = 0, exclude = [] } = {}) {

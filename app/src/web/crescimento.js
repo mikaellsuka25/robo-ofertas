@@ -9,9 +9,10 @@ const { esc, brl, when, field, area, select, check } = require('./ui');
 const { db, log, parse } = store;
 
 function baseUrl(ctx) {
-  const set = (store.get('public_url') || '').replace(/\/$/, '');
+  const set = store.publicBase();
   if (set) return set;
-  return `http://${ctx.req.headers.host || 'localhost'}`;
+  const acc = store.contas.current();
+  return `http://${ctx.req.headers.host || 'localhost'}${acc.id === 1 ? '' : `/c/${acc.slug}`}`;
 }
 function click(kind, ref, ctx) {
   db.prepare('INSERT INTO clicks(kind,ref,at,ua) VALUES(?,?,?,?)').run(kind, String(ref), Date.now(), String(ctx.req.headers['user-agent'] || '').slice(0, 200));
@@ -38,14 +39,16 @@ function publicPage(title, color, body) {
 }
 
 // ---------- Rotador: escolhe o grupo ----------
-let sizeCache = { at: 0, map: new Map() };
+const sizeCaches = new Map(); // por cliente
 async function groupSizes() {
+  const me = store.contas.current().id;
+  const sizeCache = sizeCaches.get(me) || { at: 0, map: new Map() };
   if (Date.now() - sizeCache.at < 300000) return sizeCache.map;
   const map = new Map();
   for (const i of dispatch.listInstances()) {
     try { for (const g of await wa.groups(i.name)) map.set(g.id, g.size || 0); } catch {}
   }
-  sizeCache = { at: Date.now(), map };
+  sizeCaches.set(me, { at: Date.now(), map });
   return map;
 }
 

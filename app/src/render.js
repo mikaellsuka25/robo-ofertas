@@ -72,7 +72,7 @@ async function variables(p, opts = {}) {
   const phrase = coupon && coupon.code
     ? String(store.get('coupon_phrase') || '').replace(/\{codigo\}/g, coupon.code).replace(/\{valor\}/g, couponValueLabel(coupon) || '')
     : '';
-  const publicUrl = (store.get('public_url') || '').replace(/\/$/, '');
+  const publicUrl = store.publicBase();
   return {
     nome: p.title || '', titulo: p.title || '',
     preco_original: oldPrice && oldPrice > price ? brl(oldPrice) : '',

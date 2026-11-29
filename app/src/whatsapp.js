@@ -11,7 +11,8 @@ async function lib() {
 }
 const logger = require('pino')({ level: process.env.WA_LOG_LEVEL || 'silent' });
 
-const sessions = new Map(); // nome → { sock, state, qr, qrAt, retries, starting }
+const sessions = new Map(); // "conta:nome" → { sock, state, qr, qrAt, retries, starting }
+const K = (name) => `${store.contas.current().id}:${name}`; // cada cliente tem os próprios números
 let messageHandler = null;
 const recentSent = new Map(); // id → mensagem (para reenvio quando o WhatsApp pede)
 
@@ -21,16 +22,19 @@ const hasSession = (name) => fs.existsSync(path.join(authDir(name), 'creds.json'
 function onMessage(fn) { messageHandler = fn; }
 
 async function start(name) {
-  let s = sessions.get(name);
+  const acc = store.contas.current();
+  const inAcc = (fn) => (...args) => store.contas.runAs(acc, () => fn(...args)); // eventos rodam na conta certa
+  const dir = authDir(name);
+  let s = sessions.get(K(name));
   if (s && (s.sock || s.starting)) return s;
   s = s || { state: 'close', qr: null, qrAt: 0, retries: 0 };
   s.starting = true;
   s.stopped = false;
-  sessions.set(name, s);
+  sessions.set(K(name), s);
   try {
     const { default: makeWASocket, useMultiFileAuthState, fetchLatestBaileysVersion, DisconnectReason, Browsers } = await lib();
-    fs.mkdirSync(authDir(name), { recursive: true });
-    const { state, saveCreds } = await useMultiFileAuthState(authDir(name));
+    fs.mkdirSync(dir, { recursive: true });
+    const { state, saveCreds } = await useMultiFileAuthState(dir);
     let version;
     try { version = (await fetchLatestBaileysVersion()).version; } catch {}
     const sock = makeWASocket({
@@ -41,7 +45,7 @@ async function start(name) {
     s.sock = sock;
     s.state = 'connecting';
     sock.ev.on('creds.update', saveCreds);
-    sock.ev.on('connection.update', async (u) => {
+    sock.ev.on('connection.update', inAcc(async (u) => {
       if (s.sock !== sock) return; // evento de uma conexão antiga
       if (u.qr) {
         try { s.qr = await require('qrcode').toDataURL(u.qr, { margin: 1, width: 320 }); s.qrAt = Date.now(); } catch {}
@@ -57,7 +61,7 @@ async function start(name) {
         s.state = 'close';
         if (code === DisconnectReason.loggedOut) {
           store.log('erro', `WhatsApp ${name}: desconectado pelo celular. Conecte de novo pelo QR code.`);
-          fs.rmSync(authDir(name), { recursive: true, force: true });
+          fs.rmSync(dir, { recursive: true, force: true });
           s.qr = null;
           return;
         }
@@ -67,17 +71,17 @@ async function start(name) {
         s.retries = (s.retries || 0) + 1;
         const wait = code === DisconnectReason.restartRequired ? 300 : Math.min(60000, 2000 * s.retries);
         if (code !== DisconnectReason.restartRequired) store.log('info', `WhatsApp ${name}: conexão caiu (código ${code || '?'}), reconectando em ${Math.round(wait / 1000)} s`);
-        setTimeout(() => start(name).catch(() => {}), wait);
+        setTimeout(inAcc(() => start(name).catch(() => {})), wait);
       }
-    });
-    sock.ev.on('messages.upsert', ({ messages }) => {
+    }));
+    sock.ev.on('messages.upsert', inAcc(({ messages }) => {
       if (!messageHandler) return;
       for (const m of messages) {
         if (!m.key || !m.message) continue;
         Promise.resolve(messageHandler({ event: 'messages.upsert', instance: name, data: m }))
           .catch((err) => store.log('erro', `Mensagem recebida: ${err.message}`));
       }
-    });
+    }));
   } finally {
     s.starting = false;
   }
@@ -91,8 +95,10 @@ async function startAll(names) {
 
 async function ensureInstance(name) { await start(name); }
 
+const isOpen = (name) => { const s = sessions.get(K(name)); return !!(s && s.state === 'open'); };
+
 async function state(name) {
-  const s = sessions.get(name);
+  const s = sessions.get(K(name));
   if (!s) return hasSession(name) ? 'connecting' : 'close';
   return s.state;
 }
@@ -115,18 +121,18 @@ async function pairingCode(name, phone) {
 }
 
 async function logout(name) {
-  const s = sessions.get(name);
+  const s = sessions.get(K(name));
   if (s) {
     s.stopped = true;
     if (s.sock) { try { await s.sock.logout(); } catch {} try { s.sock.end(undefined); } catch {} }
   }
-  sessions.delete(name);
+  sessions.delete(K(name));
   fs.rmSync(authDir(name), { recursive: true, force: true });
 }
 async function remove(name) { await logout(name); }
 
 function sockOf(name) {
-  const s = sessions.get(name);
+  const s = sessions.get(K(name));
   if (!s || !s.sock || s.state !== 'open') throw new Error(`O número ${name} não está conectado.`);
   return s.sock;
 }
@@ -211,4 +217,4 @@ async function send(name, to, { text, image, preview = true, card, mentionAll = 
 
 async function setWebhook() {} // não é mais necessário: as mensagens chegam direto
 
-module.exports = { start, startAll, onMessage, ensureInstance, setWebhook, state, qrCode, pairingCode, logout, remove, groups, inviteUrl, mediaBase64, send, buildPreview, authDir, hasSession };
+module.exports = { start, startAll, isOpen, onMessage, ensureInstance, setWebhook, state, qrCode, pairingCode, logout, remove, groups, inviteUrl, mediaBase64, send, buildPreview, authDir, hasSession };

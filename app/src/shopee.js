@@ -6,8 +6,9 @@ const ENDPOINT = process.env.SHOPEE_ENDPOINT || 'https://open-api.affiliate.shop
 
 function credentials() {
   const store = require('./db');
-  const appId = (store.get('shopee_app_id') || process.env.SHOPEE_APP_ID || '').trim();
-  const secret = (store.get('shopee_secret') || process.env.SHOPEE_SECRET || '').trim();
+  const owner = store.contas.current().id === 1; // as chaves do .env valem só para a conta do dono
+  const appId = (store.get('shopee_app_id') || (owner && process.env.SHOPEE_APP_ID) || '').trim();
+  const secret = (store.get('shopee_secret') || (owner && process.env.SHOPEE_SECRET) || '').trim();
   if (!appId || !secret) throw new Error('Falta o App ID e a Secret da Shopee (Credenciais).');
   return { appId, secret };
 }

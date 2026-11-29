@@ -268,12 +268,22 @@ async function onWebhook(body) {
 }
 
 // ---------- Ciclo principal ----------
-const nextSendAt = new Map();
-let ticking = false;
+// próximo envio de cada automação (separado por cliente)
+const sendAt = new Map();
+const NK = (id) => `${store.contas.current().id}:${id}`;
+const nextSendAt = { get: (id) => sendAt.get(NK(id)), set: (id, v) => sendAt.set(NK(id), v), delete: (id) => sendAt.delete(NK(id)), clear: () => sendAt.clear() };
+const ticking = new Set();
 
+// Um ciclo para cada cliente com acesso liberado, todos ao mesmo tempo
 async function tick() {
-  if (ticking) return;
-  ticking = true;
+  const { contas } = store;
+  await Promise.all(contas.listAccounts().filter(contas.accountOk).map((acc) => contas.runAs(acc, () => tickAccount())));
+}
+
+async function tickAccount() {
+  const me = store.contas.current().id;
+  if (ticking.has(me)) return;
+  ticking.add(me);
   try {
     const now = Date.now();
     const paused = store.get('paused') === '1';
@@ -320,7 +330,7 @@ async function tick() {
   } catch (err) {
     log('erro', `Ciclo: ${err.message}`);
   } finally {
-    ticking = false;
+    ticking.delete(me);
   }
 }
 

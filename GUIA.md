@@ -25,6 +25,16 @@ No fim aparecem o endereço e a senha do painel. No servidor, a atualização au
 
 ---
 
+## Vários clientes no mesmo site
+
+O Ofertandu agora atende várias pessoas no mesmo endereço. Cada cliente entra com o próprio e-mail e senha e só vê o que é dele: o WhatsApp, as chaves da Shopee, os grupos, as automações e o histórico.
+
+- **Você (dono)** entra com o e-mail `admin` e a senha de sempre. Também dá para deixar o e-mail em branco e usar só a senha.
+- Em **Clientes** você cria a conta de cada cliente com nome, e-mail e tempo de acesso, e manda para ele o endereço do painel, o login e a senha. Ali também dá para **+30 dias** (renovar), **Bloquear** (o robô dele para e ele não entra mais), gerar **Nova senha** e **Entrar na conta** do cliente para dar suporte. Para voltar, use **Voltar para a minha**.
+- Em **Clientes → Sistema** fica a **chave da IA**, que é uma só, paga por você e escondida dos clientes, com um **limite diário por cliente**. Ali também fica o **endereço do sistema** (ex.: `https://ofertandu.com.br`).
+- A Vitrine, o Gerador e o Rotador de cada cliente ficam em `endereço/c/<nome-do-cliente>/...`. Os seus continuam nos endereços de antes.
+- Cada cliente troca a própria senha em **Ajustes → Minha conta**.
+
 ## Primeiros passos no painel
 1. **Credenciais:** cole o App ID e a Secret da Shopee (affiliate.shopee.com.br → Open API) e toque em **Salvar e testar**.
 2. **Números (WhatsApp):** conecte o número pelo QR code. Dá para adicionar números reserva.
