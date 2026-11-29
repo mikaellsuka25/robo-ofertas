@@ -84,7 +84,7 @@ button.small,.btn.small{padding:6px 11px;font-size:13.5px;border-radius:var(--r-
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:10px 8px;border-top:1px solid var(--line2);vertical-align:top}
 th{font-size:13px;color:var(--muted);font-weight:600;border-top:0}
 .item{display:flex;gap:14px;border-top:1px solid var(--line2);padding:14px 0;align-items:flex-start}.item:first-child{border-top:0;padding-top:4px}
-.item img{width:64px;height:64px;object-fit:cover;border-radius:var(--r-m);background:var(--line2);flex:0 0 64px}
+.item img,.item .noimg{width:64px;height:64px;object-fit:cover;border-radius:var(--r-m);background:var(--line2);flex:0 0 64px}.item .noimg{display:grid;place-items:center;color:var(--muted)}
 .item .t{flex:1;min-width:0}.item .t>b{display:block}
 pre{white-space:pre-wrap;background:var(--paper);border:1px solid var(--line2);padding:12px;border-radius:var(--r-m);font:12.5px/1.5 ui-monospace,Consolas,monospace;max-height:320px;overflow:auto;margin:0}
 .chk{display:flex;align-items:center;padding:9px 0;border-top:1px solid var(--line2);font-weight:500;margin:0;cursor:pointer}
@@ -185,6 +185,12 @@ const STATE = {
 };
 const stateLabel = (s) => { const [l, c, d] = STATE[s] || [s, 'warn', 'warn']; return `<span class="${c}"><span class="dot ${d}"></span>${l}</span>`; };
 
+// Miniatura do produto: foto da Shopee, foto capturada do grupo ou um ícone (nunca imagem quebrada)
+function thumb(url, file) {
+  const src = url || (file ? `/imagem/${encodeURIComponent(String(file).replace(/[^\w.-]/g, ''))}` : '');
+  return src ? `<img src="${esc(src)}" alt="" loading="lazy" onerror="this.outerHTML='<span class=noimg>🛍️</span>'">` : '<span class="noimg" aria-hidden="true">🛍️</span>';
+}
+
 // Mostra a formatação do WhatsApp (*negrito* ~riscado~ _itálico_)
 const waHtml = (t) => require('../telegram').toHtml(t);
 
@@ -197,4 +203,4 @@ function bubble({ text = '', image = null, preview = null, time = '' } = {}) {
     <div class="txt">${waHtml(text)}</div><div class="meta">${hhmm} ✓✓</div></div></div>`;
 }
 
-module.exports = { waHtml, esc, brl, when, layout, flash, field, area, select, check, toggle, pill, stateLabel, bubble, MENU, SECTIONS };
+module.exports = { thumb, waHtml, esc, brl, when, layout, flash, field, area, select, check, toggle, pill, stateLabel, bubble, MENU, SECTIONS };

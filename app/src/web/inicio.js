@@ -40,6 +40,17 @@ async function nextOffer() {
 }
 
 module.exports = (r) => {
+  // fotos capturadas dos grupos (ficam na pasta de cada cliente)
+  r.get('/imagem/:file', (ctx) => {
+    const fs = require('node:fs'), path = require('node:path');
+    const name = path.basename(String(ctx.params.file || ''));
+    const file = path.join(store.DATA_DIR, 'uploads', name);
+    if (!name || !fs.existsSync(file)) { ctx.res.writeHead(404); return ctx.res.end(); }
+    const type = /\.png$/i.test(name) ? 'image/png' : /\.webp$/i.test(name) ? 'image/webp' : 'image/jpeg';
+    ctx.res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'private, max-age=86400' });
+    ctx.res.end(fs.readFileSync(file));
+  });
+
   r.get('/', async (ctx) => {
     const day = new Date(); day.setHours(0, 0, 0, 0);
     const sentToday = db.prepare(`SELECT COUNT(*) n FROM queue WHERE status='sent' AND sent_at>=?`).get(day.getTime()).n;
@@ -125,7 +136,7 @@ module.exports = (r) => {
     ctx.page('Próximas ofertas', '/ofertas', `<h1>Próximas ofertas</h1>
       <p class="lead">O que cada automação vai enviar a seguir, na ordem certa. ${scheduled ? `Você também tem <a href="/envio-manual">${scheduled} ${scheduled === 1 ? 'mensagem agendada' : 'mensagens agendadas'}</a>.` : ''}</p>
       <div class="cards">${blocks.map(({ a, items, total }) => `<div class="card"><div class="between"><h2>${esc(a.name)}</h2><small>${total} na fila${a.active ? '' : ', automação pausada'}</small></div>
-        ${items.map((q) => { const pl = store.parse(q.payload, {}); return `<div class="item"><img src="${esc(q.image_url || '')}" alt="" loading="lazy">
+        ${items.map((q) => { const pl = store.parse(q.payload, {}); return `<div class="item">${require('./ui').thumb(q.image_url, pl.image_file)}
           <div class="t"><b>${esc(q.title || (pl.text || '').split('\n').find((l) => l.trim()) || '(mensagem)')}</b>
           ${q.price ? `<span class="price">${require('./ui').brl(pl.price || q.price)}</span>` : ''}
           <div class="row" style="margin-top:8px"><a class="btn small sec" href="/fila/${q.id}">Ver como fica</a>

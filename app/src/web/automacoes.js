@@ -278,7 +278,7 @@ module.exports = (r) => {
     const total = db.prepare(`SELECT COUNT(*) n FROM queue WHERE automation_id=? AND status='pending'`).get(a.id).n;
     const recent = db.prepare(`SELECT q.*, p.title, p.image_url, p.price FROM queue q LEFT JOIN products p ON p.id=q.product_id
       WHERE q.automation_id=? AND q.status IN ('sent','failed') ORDER BY COALESCE(q.sent_at,q.created_at) DESC LIMIT 20`).all(a.id);
-    const row = (q, actions) => { const pl = parse(q.payload, {}); return `<div class="item"><img src="${esc(q.image_url || '')}" loading="lazy">
+    const row = (q, actions) => { const pl = parse(q.payload, {}); return `<div class="item">${require('./ui').thumb(q.image_url, pl.image_file)}
       <div class="t"><b>${esc(q.title || (pl.text || '').split('\n').find((l) => l.trim()) || '(mensagem)')}</b><br>
       <small>${q.price ? brl(pl.price || q.price) : ''} ${q.sent_at ? `· enviado ${when(q.sent_at)}` : `· entrou ${when(q.created_at)}`}${q.error ? ` · <span class="bad">${esc(q.error)}</span>` : ''}</small>
       ${actions ? `<div class="row" style="margin-top:6px">${actions}</div>` : ''}</div></div>`; };

@@ -40,7 +40,7 @@ module.exports = (r) => {
     ctx.page('Enviar links', '/envio-direto', `<h1>Enviar links</h1>
       <p class="lead">Cole até 20 links da Shopee. Cada um vira uma oferta pronta, com o seu link de afiliado e o seu texto.</p>
       <form method="post"><div class="card">
-        ${pre.length ? `<input type="hidden" name="produtos" value="${pre.map((p) => p.id).join(',')}"><p><b>Produtos do Feed:</b></p>${pre.map((p) => `<div class="item"><img src="${esc(p.image_url || '')}"><div class="t"><b>${esc(p.title || p.link)}</b><br><small>${brl(p.price)}</small></div></div>`).join('')}` : ''}
+        ${pre.length ? `<input type="hidden" name="produtos" value="${pre.map((p) => p.id).join(',')}"><p><b>Produtos do Feed:</b></p>${pre.map((p) => `<div class="item">${require('./ui').thumb(p.image_url)}<div class="t"><b>${esc(p.title || p.link)}</b><br><small>${brl(p.price)}</small></div></div>`).join('')}` : ''}
         ${area('links', pre.length ? 'Mais links (opcional)' : 'Links (um por linha)', '', { rows: 6, attrs: 'placeholder="https://s.shopee.com.br/..."' })}
       </div>
       <div class="card"><h2>Para quais grupos</h2>${destPicker()}</div>
@@ -195,7 +195,7 @@ module.exports = (r) => {
         <select name="fonte" style="max-width:180px"><option value="">Todas as fontes</option>${Object.entries(SOURCES).map(([v, l]) => `<option value="${v}" ${v === src ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <label class="chk" style="border:0"><input type="checkbox" name="fav" value="1" ${fav ? 'checked' : ''}>Só favoritos</label>
         <input name="q" value="${esc(q)}" placeholder="Buscar pelo nome" style="max-width:240px"><button class="sec">Filtrar</button></form></div>
-      <div class="card">${rows.map((p) => `<div class="item"><img src="${esc(p.image_url || '')}" loading="lazy">
+      <div class="card">${rows.map((p) => `<div class="item">${require('./ui').thumb(p.image_url)}
         <div class="t"><b>${p.favorite ? '★ ' : ''}${esc(p.title || p.link)}</b><br>
           <small>${brl(p.price)}${p.old_price ? ` <s>${brl(p.old_price)}</s>` : ''}${p.discount ? ` · ${p.discount}% OFF` : ''}${p.commission ? ` · comissão ${Number(p.commission).toFixed(0)}%` : ''} · ${SOURCES[p.source] || p.source} · ${when(p.created_at)}</small>
           <div class="row" style="margin-top:6px">
@@ -223,7 +223,7 @@ module.exports = (r) => {
     let preview = '';
     try { preview = (await render.renderProduct(p, { templateIds: [] })).text; } catch (err) { preview = `(${err.message})`; }
     ctx.page('Editar produto', '/feed', `<h1>Editar produto</h1>
-      <div class="card"><div class="item"><img src="${esc(p.image_url || '')}"><div class="t"><b>${esc(p.title || '')}</b><br><small>${esc(p.link || '')}</small></div></div></div>
+      <div class="card"><div class="item">${require('./ui').thumb(p.image_url)}<div class="t"><b>${esc(p.title || '')}</b><br><small>${esc(p.link || '')}</small></div></div></div>
       <form method="post"><div class="card"><div class="grid">
         ${field('title', 'Nome', p.title || '')}
         ${field('price', 'Preço atual (R$)', p.price || '', { type: 'number', attrs: 'step="0.01"' })}

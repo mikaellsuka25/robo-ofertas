@@ -33,10 +33,13 @@ async function fromLink(url, { source = 'direto', subId } = {}) {
     try {
       const node = await shopee.productById(resolved.shopId, resolved.itemId);
       if (node) p = shopee.normalize(node);
+      else store.log('erro', `Dados do produto: a Shopee não devolveu nada para o produto ${resolved.shopId}/${resolved.itemId}.`);
     } catch (err) {
       if (err.fatal) throw err;
       store.log('erro', `Dados do produto: ${err.message}`);
     }
+  } else {
+    store.log('erro', `Dados do produto: não achei o código do produto no link. O link parou em: ${String(resolved.url || url).slice(0, 200)}`);
   }
   const canonical = (p && p.origin_url) || (resolved.shopId ? `https://shopee.com.br/product/${resolved.shopId}/${resolved.itemId}` : resolved.url || url);
   let link;
