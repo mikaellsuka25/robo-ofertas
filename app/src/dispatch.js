@@ -73,13 +73,19 @@ async function refreshProduct(product) {
   if (Date.now() - (retried.get(key) || 0) < 30 * 60000) return product;
   retried.set(key, Date.now());
   const [shopId, itemId] = String(product.item_key || '').split('.');
-  if (!shopId || !itemId) return product;
+  if (!(shopId && itemId) && !product.title) return product;
   try {
     const shopee = require('./shopee');
-    let node = await shopee.productById(shopId, itemId);
+    let node = shopId && itemId ? await shopee.productById(shopId, itemId) : null;
     if (!node && product.title) {
       const found = await shopee.searchOffers({ keyword: String(product.title).slice(0, 80), sortType: 1, limit: 30 });
-      node = found.find((n) => String(n.itemId) === itemId) || null;
+      if (itemId) node = found.find((n) => String(n.itemId) === itemId) || null;
+      else {
+        // sem código do produto: aceita só se o nome for quase igual
+        const { similarity } = require('./text');
+        const best = found.map((n) => ({ n, sim: similarity(product.title, n.productName) })).sort((x, y) => y.sim - x.sim)[0];
+        node = best && best.sim >= 0.8 ? best.n : null;
+      }
     }
     if (!node || !node.imageUrl) return product;
     db.prepare('UPDATE products SET image_url=?, rating=COALESCE(?,rating), sales=COALESCE(?,sales), commission=COALESCE(?,commission) WHERE id=?')
@@ -96,7 +102,7 @@ async function buildMessage(item, automation) {
   const payload = parse(item.payload, {});
   const cfg = automation ? automation.cfg : {};
   let product = item.product_id ? db.prepare('SELECT * FROM products WHERE id=?').get(item.product_id) : null;
-  if (product && !product.image_url && !payload.preview_file && !payload.image_file && product.item_key) product = await refreshProduct(product);
+  if (product && !product.image_url && !payload.preview_file && !payload.image_file && (product.item_key || product.title)) product = await refreshProduct(product);
   let text = payload.text;
   if (text == null && product) {
     const r = await render.renderProduct(product, {
