@@ -17,7 +17,21 @@ let messageHandler = null;
 const recentSent = new Map(); // id → mensagem (para reenvio quando o WhatsApp pede)
 
 const authDir = (name) => path.join(store.DATA_DIR, 'wa', String(name).replace(/[^\w-]/g, '_'));
-const hasSession = (name) => fs.existsSync(path.join(authDir(name), 'creds.json'));
+// Sessão de verdade = número já pareado (creds.json com "me"). Um creds.json de uma tentativa que não terminou não conta.
+const hasSession = (name) => {
+  try { return !!JSON.parse(fs.readFileSync(path.join(authDir(name), 'creds.json'), 'utf8')).me; } catch { return false; }
+};
+
+// Versão do WhatsApp Web: busca no máximo a cada 6 h e nunca trava a conexão esperando
+let waVersion = null, waVersionAt = 0;
+async function latestVersion(fetchLatestBaileysVersion) {
+  if (waVersion && Date.now() - waVersionAt < 6 * 3600000) return waVersion;
+  try {
+    const r = await Promise.race([fetchLatestBaileysVersion(), new Promise((_, rej) => setTimeout(() => rej(new Error('tempo')), 6000))]);
+    if (r && r.version) { waVersion = r.version; waVersionAt = Date.now(); }
+  } catch {}
+  return waVersion;
+}
 
 function onMessage(fn) { messageHandler = fn; }
 
@@ -35,8 +49,7 @@ async function start(name) {
     const { default: makeWASocket, useMultiFileAuthState, fetchLatestBaileysVersion, DisconnectReason, Browsers } = await lib();
     fs.mkdirSync(dir, { recursive: true });
     const { state, saveCreds } = await useMultiFileAuthState(dir);
-    let version;
-    try { version = (await fetchLatestBaileysVersion()).version; } catch {}
+    const version = await latestVersion(fetchLatestBaileysVersion);
     const sock = makeWASocket({
       auth: state, logger, ...(version ? { version } : {}), browser: Browsers.ubuntu('Chrome'),
       markOnlineOnConnect: false, syncFullHistory: false, generateHighQualityLinkPreview: true,
@@ -59,6 +72,8 @@ async function start(name) {
         const code = err && err.output && err.output.statusCode;
         s.sock = null;
         s.state = 'close';
+        s.lastError = `código ${code || '?'}${err && err.message ? ` (${String(err.message).slice(0, 80)})` : ''}`;
+        s.lastErrorAt = Date.now();
         if (code === DisconnectReason.loggedOut) {
           store.log('erro', `WhatsApp ${name}: desconectado pelo celular. Conecte de novo pelo QR code.`);
           fs.rmSync(dir, { recursive: true, force: true });
@@ -68,6 +83,8 @@ async function start(name) {
         if (s.stopped) return;
         // sem sessão e QR expirado: espera alguém abrir a tela de conexão
         if (!hasSession(name) && code === DisconnectReason.timedOut) { s.qr = null; return; }
+        // ainda não pareado e a conexão foi recusada: começa do zero (restos da tentativa anterior atrapalham)
+        if (!hasSession(name) && code !== DisconnectReason.restartRequired) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} }
         s.retries = (s.retries || 0) + 1;
         const wait = code === DisconnectReason.restartRequired ? 300 : Math.min(60000, 2000 * s.retries);
         if (code !== DisconnectReason.restartRequired) store.log('info', `WhatsApp ${name}: conexão caiu (código ${code || '?'}), reconectando em ${Math.round(wait / 1000)} s`);
@@ -109,8 +126,8 @@ async function waitFor(s, cond, ms) {
 
 async function qrCode(name) {
   const s = await start(name);
-  await waitFor(s, () => s.qr || s.state === 'open', 6000);
-  return { base64: s.qr, pairingCode: null };
+  await waitFor(s, () => s.qr || s.state === 'open', 8000);
+  return { base64: s.qr, pairingCode: null, lastError: s.lastError && Date.now() - s.lastErrorAt < 300000 ? s.lastError : '' };
 }
 
 async function pairingCode(name, phone) {
@@ -118,6 +135,12 @@ async function pairingCode(name, phone) {
   await waitFor(s, () => s.qr || s.state === 'open', 10000);
   if (!s.sock) throw new Error('A conexão ainda não está pronta, tente de novo.');
   return s.sock.requestPairingCode(String(phone).replace(/\D/g, ''));
+}
+
+// Apaga tudo e começa uma conexão nova (para quando o QR não aparece)
+async function reset(name) {
+  await logout(name);
+  return start(name);
 }
 
 async function logout(name) {
@@ -217,4 +240,4 @@ async function send(name, to, { text, image, preview = true, card, mentionAll = 
 
 async function setWebhook() {} // não é mais necessário: as mensagens chegam direto
 
-module.exports = { start, startAll, isOpen, onMessage, ensureInstance, setWebhook, state, qrCode, pairingCode, logout, remove, groups, inviteUrl, mediaBase64, send, buildPreview, authDir, hasSession };
+module.exports = { start, startAll, isOpen, reset, onMessage, ensureInstance, setWebhook, state, qrCode, pairingCode, logout, remove, groups, inviteUrl, mediaBase64, send, buildPreview, authDir, hasSession };

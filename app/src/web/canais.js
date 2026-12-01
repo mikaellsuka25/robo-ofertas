@@ -51,6 +51,11 @@ module.exports = (r) => {
     await wa.logout(decodeURIComponent(ctx.params.name));
     ctx.back('/instancias', 'Número desconectado.');
   });
+  r.post('/instancias/:name/recomecar', async (ctx) => {
+    const name = decodeURIComponent(ctx.params.name);
+    try { await wa.reset(name); } catch (e) { store.log('erro', `WhatsApp ${name}: ${e.message}`); }
+    ctx.redirect(`/instancias/${encodeURIComponent(name)}/conectar`);
+  });
   r.post('/instancias/:name/remover', async (ctx) => {
     const name = decodeURIComponent(ctx.params.name);
     if (db.prepare('SELECT COUNT(*) n FROM instances').get().n <= 1) return ctx.back('/instancias', 'Precisa ficar pelo menos um número.', true);
@@ -80,7 +85,9 @@ module.exports = (r) => {
       <li>Toque em <b>⋮</b> (ou Configurações no iPhone) → <b>Dispositivos conectados</b> → <b>Conectar dispositivo</b>.</li>
       <li>Aponte a câmera para o código abaixo.</li></ol>
       ${qr && qr.base64 ? `<p style="text-align:center"><img src="${esc(qr.base64)}" alt="QR code" style="width:280px;max-width:100%;border:8px solid #fff"></p>` : `<p class="warn">Gerando o código… ${esc(err)}</p>`}
-      <p class="muted">O código muda a cada poucos segundos; a página atualiza sozinha.</p></div>
+      ${qr && !qr.base64 && qr.lastError ? `<p class="muted">O WhatsApp recusou a última tentativa: ${esc(qr.lastError)}. O robô tenta de novo sozinho.</p>` : ''}
+      <p class="muted">O código muda a cada poucos segundos; a página atualiza sozinha.</p>
+      ${qr && qr.base64 ? '' : `<form method="post" action="/instancias/${encodeURIComponent(name)}/recomecar"><button class="small sec">O código não aparece? Recomeçar do zero</button></form>`}</div>
       <div class="card"><h2>Está no mesmo celular?</h2>
       <p class="muted">Digite o número com DDI e DDD (ex.: 5511999998888) e, no WhatsApp, escolha <b>Conectar com número de telefone</b>.</p>
       <form method="post" action="/instancias/${encodeURIComponent(name)}/codigo" class="row"><input name="phone" inputmode="numeric" placeholder="5511999998888" required style="max-width:240px"><button>Gerar código</button></form></div>`, { refresh: 25 });

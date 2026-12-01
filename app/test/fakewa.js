@@ -8,6 +8,7 @@ function installFakeWa(state) {
   wa.logout = async (name) => { state.instances[name] = 'close'; };
   wa.remove = async (name) => { delete state.instances[name]; };
   wa.hasSession = () => false;
+  wa.reset = async () => {};
   wa.isOpen = (name) => state.instances[name] === 'open';
   wa.groups = async (name) => {
     if (state.instances[name] !== 'open') throw new Error('não conectado');
