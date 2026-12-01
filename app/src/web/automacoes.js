@@ -93,6 +93,7 @@ async function form(a) {
         <div class="grid">${field('repost_days', 'Não repetir o mesmo produto por (dias)', c.repost_days ?? 3, { type: 'number', attrs: 'min="0" max="60"', hint: 'vale para ofertas parecidas de grupos diferentes; 0 = deixa repetir' })}</div>`
       : `<div class="grid">${field('repost_days', 'Não repetir o mesmo produto por (dias)', c.repost_days ?? 3, { type: 'number', attrs: 'min="0" max="60"', hint: 'vale para ofertas parecidas de grupos diferentes; 0 = deixa repetir' })}</div>
         ${check('remove_cta', 'Tirar a primeira linha (a chamada do outro afiliado)', c.remove_cta)}
+        ${check('remove_mentions', 'Tirar linhas que falam de outro perfil (@fulano, curadoria, siga, entre no grupo…)', c.remove_mentions !== false)}
         ${check('capture_image', 'Usar a foto da mensagem original', c.capture_image)}
         <div class="grid">${select('ai_cta', 'Chamada nova no topo', c.ai_cta, [['none', 'Não colocar'], ['upper', 'Chamada gerada, em letras maiúsculas'], ['lower', 'Chamada gerada, normal']])}</div>
         ${check('ai_cta_bold', 'Chamada em negrito', c.ai_cta_bold)}`}`;
@@ -179,7 +180,7 @@ function readForm(f, type, old = {}) {
   if (type === 'replicador') Object.assign(cfg, { origin: f.origin || '' });
   if (type === 'monitor' || type === 'clone') Object.assign(cfg, { monitored: f.getAll('monitored').slice(0, 3), repost_days: Math.max(0, Math.min(60, n('repost_days', 3))), order: f.order === 'cortafila' ? 'cortafila' : 'chegada', cleanup_time: f.cleanup_time || '' });
   if (type === 'monitor') Object.assign(cfg, { capture_cta: !!f.capture_cta, capture_coupon: !!f.capture_coupon, capture_image: !!f.capture_image });
-  if (type === 'clone') Object.assign(cfg, { remove_cta: !!f.remove_cta, ai_cta: ['upper', 'lower'].includes(f.ai_cta) ? f.ai_cta : 'none', ai_cta_bold: !!f.ai_cta_bold, capture_image: !!f.capture_image });
+  if (type === 'clone') Object.assign(cfg, { remove_cta: !!f.remove_cta, remove_mentions: !!f.remove_mentions, ai_cta: ['upper', 'lower'].includes(f.ai_cta) ? f.ai_cta : 'none', ai_cta_bold: !!f.ai_cta_bold, capture_image: !!f.capture_image });
   return { ...old, ...cfg };
 }
 

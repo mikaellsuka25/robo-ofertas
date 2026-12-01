@@ -197,7 +197,7 @@ const AUTOMATION_DEFAULTS = {
   },
   promo: { origin: '', use_tags: true },
   monitor: { monitored: [], repost_days: 3, capture_cta: false, capture_coupon: true, capture_image: false, order: 'chegada', cleanup_time: '' },
-  clone: { monitored: [], repost_days: 3, remove_cta: true, ai_cta: 'none', ai_cta_bold: true, capture_image: true, order: 'chegada', cleanup_time: '' },
+  clone: { monitored: [], repost_days: 3, remove_cta: true, remove_mentions: true, ai_cta: 'none', ai_cta_bold: true, capture_image: true, order: 'chegada', cleanup_time: '' },
   replicador: { origin: '' },
 };
 const AUTOMATION_TYPES = {

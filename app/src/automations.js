@@ -156,6 +156,14 @@ function captureCta(text) {
   return first.replace(/[*_~]/g, '').trim();
 }
 // Quando a Shopee não devolve os dados do produto, lê da própria mensagem: nome, preço "de" e "por"
+// Linhas que falam de outro perfil/grupo (nunca devem ir para os seus grupos)
+const OTHER_PROFILE = /(^|\s)@[\w.]{2,}|#\w|curadoria|\bsiga\b|\bsegue\b|instagram|insta\b|tiktok|parceria|publi\b|entre no|participe|nosso grupo|meu grupo|canal\b|chama no|chat\.whatsapp|wa\.me/i;
+
+// Tira do texto copiado as linhas que mencionam outros perfis (@fulano, "curadoria", "siga…")
+function removeMentions(text) {
+  return String(text || '').split('\n').filter((l) => /https?:\/\//i.test(l) && !/chat\.whatsapp|wa\.me|instagram\.com|tiktok\.com/i.test(l) || !OTHER_PROFILE.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 function infoFromText(text) {
   const lines = String(text || '').split('\n').map((l) => l.replace(/[*_~]/g, '').trim()).filter(Boolean);
   const money = (l) => (l.match(/r\$\s*[\d.,]+/gi) || []).map(parsePrice).filter(Boolean);
@@ -170,7 +178,9 @@ function infoFromText(text) {
   }
   if (price && old_price && old_price <= price) old_price = null;
   const ok = (l) => !/https?:\/\//i.test(l) && !/r\$\s*\d/i.test(l) && !/cupo[mn]|compre|link|clique|aproveit|frete/i.test(l)
-    && l.replace(/[^\p{L}]/gu, '').length >= 8 && l !== l.toLocaleUpperCase('pt-BR');
+    && !OTHER_PROFILE.test(l) // nada de @perfil, "curadoria", "siga", "entre no grupo"… de outro afiliado
+    && l.replace(/[^\p{L}]/gu, '').length >= 8 && l.split(/\s+/).filter((w) => /\p{L}{2,}/u.test(w)).length >= 2
+    && l !== l.toLocaleUpperCase('pt-BR');
   const cands = lines.filter(ok);
   // a 1ª linha costuma ser a chamada ("Achadinho do dia"): só vale como nome se não houver outra
   const name = cands.length > 1 && cands[0] === lines[0] ? cands[1] : cands[0];
@@ -270,6 +280,7 @@ async function handleForAutomation(a, instance, data, text) {
       return;
     }
     if (c.remove_cta || c.ai_cta !== 'none') out = removeCta(out);
+    if (c.remove_mentions !== false) out = removeMentions(out);
     if (c.ai_cta && c.ai_cta !== 'none' && converted.products[0]) {
       const phrase = await ai.cta(converted.products[0]);
       let line = c.ai_cta === 'upper' ? ai.upper(phrase) : ai.sentence(phrase);
@@ -297,7 +308,7 @@ async function handleForAutomation(a, instance, data, text) {
     if (!p.title) {
       // a Shopee não mandou nome/preço: usa o que está escrito na mensagem original
       const info = infoFromText(text);
-      if (!info.title) { failHistory(a, 'A Shopee não mandou os dados deste produto e a mensagem não tem o nome dele.', link); continue; }
+      if (!info.title || !info.price) { failHistory(a, 'A Shopee não mandou os dados deste produto e a mensagem não tem nome e preço claros. Não enviei para não arriscar.', link); continue; }
       db.prepare('UPDATE products SET title=?, price=COALESCE(?,price), old_price=COALESCE(?,old_price), discount=? WHERE id=?')
         .run(info.title, info.price, info.old_price, info.discount, p.id);
       p = products.getProduct(p.id);
@@ -422,4 +433,4 @@ function start() {
   setTimeout(() => tick(), 15000);
 }
 
-module.exports = { start, tick, collect, plan, onWebhook, parseTags, captureCta, captureCoupon, removeCta, infoFromText, dedupeQueue, withinHours, score, sentTodayFor, nextSendAt };
+module.exports = { start, tick, collect, plan, onWebhook, parseTags, captureCta, captureCoupon, removeCta, removeMentions, infoFromText, dedupeQueue, withinHours, score, sentTodayFor, nextSendAt };

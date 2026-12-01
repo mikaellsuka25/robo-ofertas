@@ -212,6 +212,13 @@ test('monitoramento: o mesmo produto (ou um quase igual) não entra duas vezes; 
   store.saveAutomation({ ...store.getAutomation(id), active: false });
 });
 
+test('nunca copia menções a outros perfis (@perfil, curadoria, convite de grupo)', () => {
+  assert.strictEqual(engine.infoFromText('OLHA\ncuradoria @gii.promodecasa\nhttps://s.shopee.com.br/x').title, null);
+  const out = engine.removeMentions('PROMO\nFerro de passar\nPor R$ 85\nhttps://s.shopee.com.br/x\ncuradoria @gii.promodecasa\nSiga a gente no insta\nhttps://chat.whatsapp.com/abc');
+  assert.ok(!/curadoria|@gii|chat\.whatsapp|insta/.test(out));
+  assert.match(out, /s\.shopee\.com\.br/);
+});
+
 test('clone: troca os links, tira a chamada antiga e põe chamada de IA', async () => {
   store.set('ai_key', 'chave-ia');
   store.saveAutomation({ name: 'Clone', type: 'clone', active: true, cfg: {
