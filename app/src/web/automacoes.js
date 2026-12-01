@@ -89,8 +89,10 @@ async function form(a) {
     source = `${groupSelect('monitored', c.monitored, groups, { multiple: true, max: 3, exclude: destIds })}
       ${type === 'monitor' ? `${check('capture_coupon', 'Aproveitar o código de cupom da mensagem original', c.capture_coupon)}
         ${check('capture_cta', 'Aproveitar a chamada da mensagem original (vai em {cta})', c.capture_cta)}
-        ${check('capture_image', 'Usar a foto da mensagem original', c.capture_image)}`
-      : `${check('remove_cta', 'Tirar a primeira linha (a chamada do outro afiliado)', c.remove_cta)}
+        ${check('capture_image', 'Usar a foto da mensagem original', c.capture_image)}
+        <div class="grid">${field('repost_days', 'Não repetir o mesmo produto por (dias)', c.repost_days ?? 3, { type: 'number', attrs: 'min="0" max="60"', hint: 'vale para ofertas parecidas de grupos diferentes; 0 = deixa repetir' })}</div>`
+      : `<div class="grid">${field('repost_days', 'Não repetir o mesmo produto por (dias)', c.repost_days ?? 3, { type: 'number', attrs: 'min="0" max="60"', hint: 'vale para ofertas parecidas de grupos diferentes; 0 = deixa repetir' })}</div>
+        ${check('remove_cta', 'Tirar a primeira linha (a chamada do outro afiliado)', c.remove_cta)}
         ${check('capture_image', 'Usar a foto da mensagem original', c.capture_image)}
         <div class="grid">${select('ai_cta', 'Chamada nova no topo', c.ai_cta, [['none', 'Não colocar'], ['upper', 'Chamada gerada, em letras maiúsculas'], ['lower', 'Chamada gerada, normal']])}</div>
         ${check('ai_cta_bold', 'Chamada em negrito', c.ai_cta_bold)}`}`;
@@ -175,7 +177,7 @@ function readForm(f, type, old = {}) {
   });
   if (type === 'promo') Object.assign(cfg, { origin: f.origin || '', use_tags: !!f.use_tags });
   if (type === 'replicador') Object.assign(cfg, { origin: f.origin || '' });
-  if (type === 'monitor' || type === 'clone') Object.assign(cfg, { monitored: f.getAll('monitored').slice(0, 3), order: f.order === 'cortafila' ? 'cortafila' : 'chegada', cleanup_time: f.cleanup_time || '' });
+  if (type === 'monitor' || type === 'clone') Object.assign(cfg, { monitored: f.getAll('monitored').slice(0, 3), repost_days: Math.max(0, Math.min(60, n('repost_days', 3))), order: f.order === 'cortafila' ? 'cortafila' : 'chegada', cleanup_time: f.cleanup_time || '' });
   if (type === 'monitor') Object.assign(cfg, { capture_cta: !!f.capture_cta, capture_coupon: !!f.capture_coupon, capture_image: !!f.capture_image });
   if (type === 'clone') Object.assign(cfg, { remove_cta: !!f.remove_cta, ai_cta: ['upper', 'lower'].includes(f.ai_cta) ? f.ai_cta : 'none', ai_cta_bold: !!f.ai_cta_bold, capture_image: !!f.capture_image });
   return { ...old, ...cfg };
@@ -285,11 +287,16 @@ module.exports = (r) => {
     ctx.page(`Fila · ${a.name}`, '/automacoes', `<h1>Fila: ${esc(a.name)}</h1>
       <div class="card"><h2>Próximas (${total})</h2><p class="muted">Na ordem em que vão sair.</p>
         <div class="row" style="margin-bottom:8px">${a.type === 'busca' ? `<form method="post" action="/automacoes/${a.id}/buscar"><button class="small sec">🔎 Buscar agora</button></form>` : ''}
+        ${total > 1 ? `<form method="post" action="/automacoes/${a.id}/repetidos"><button class="small sec">♻️ Tirar repetidos</button></form>` : ''}
         ${total ? `<form method="post" action="/automacoes/${a.id}/limpar" onsubmit="return confirm('Tirar tudo da fila?')"><button class="small sec">🧹 Limpar fila</button></form>` : ''}</div>
         ${next.map((q) => row(q, `<form method="post" action="/fila/${q.id}/enviar"><button class="small">Enviar agora</button></form>
           <form method="post" action="/fila/${q.id}/pular"><button class="small sec">Pular</button></form>
           <a class="btn small sec" href="/fila/${q.id}">Ver mensagem</a>`)).join('') || '<p class="muted">Fila vazia.</p>'}</div>
       <div class="card"><h2>Enviadas recentemente</h2>${recent.map((q) => row(q)).join('') || '<p class="muted">Nada ainda.</p>'}</div>`);
+  });
+  r.post('/automacoes/:id/repetidos', (ctx) => {
+    const n = require('../automations').dedupeQueue(Number(ctx.params.id));
+    ctx.back(`/automacoes/${ctx.params.id}/fila`, n ? `${n} repetido(s) tirados da fila.` : 'Nenhum repetido na fila.');
   });
   r.post('/automacoes/:id/limpar', (ctx) => {
     const n = db.prepare(`UPDATE queue SET status='skipped', error='fila limpa' WHERE automation_id=? AND status='pending'`).run(Number(ctx.params.id)).changes;

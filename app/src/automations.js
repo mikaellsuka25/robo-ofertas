@@ -189,6 +189,35 @@ function removeCta(text) {
   return lines.join('\n').trim();
 }
 
+// O mesmo produto já entrou (em qualquer automação) nos últimos dias? Compara código, foto e nome parecido.
+function recentDuplicate(a, p) {
+  const days = a.cfg.repost_days === undefined ? 3 : Number(a.cfg.repost_days);
+  if (!days || !p) return false;
+  // só conta o que foi (ou vai) para algum dos mesmos grupos
+  const mine = new Set(dispatch.resolveDestinations(a.cfg.dest, a.cfg.dest_categories).map((d) => d.id));
+  const ids = store.listAutomations().filter((o) => o.id === a.id ||
+    dispatch.resolveDestinations(o.cfg.dest, o.cfg.dest_categories).some((d) => mine.has(d.id))).map((o) => o.id);
+  const since = Date.now() - days * 86400000;
+  const rows = db.prepare(`SELECT p.id pid, p.item_key, p.title, p.price, p.image_url FROM queue q JOIN products p ON p.id=q.product_id
+    WHERE q.created_at>? AND q.status IN ('pending','sending','sent') AND q.automation_id IN (${ids.map(Number).join(',') || '0'})`).all(since);
+  return rows.some((r) => r.pid === p.id) || isDuplicate(p, rows.filter((r) => r.pid !== p.id));
+}
+
+// Tira da fila os itens repetidos (fica o primeiro que entrou)
+function dedupeQueue(automationId) {
+  const items = db.prepare(`SELECT q.id, p.id pid, p.item_key, p.title, p.price, p.image_url FROM queue q JOIN products p ON p.id=q.product_id
+    WHERE q.automation_id=? AND q.status='pending' ORDER BY q.id`).all(automationId);
+  const kept = [];
+  let removed = 0;
+  for (const it of items) {
+    if (kept.some((k) => k.pid === it.pid) || isDuplicate(it, kept)) {
+      db.prepare(`UPDATE queue SET status='skipped', error='repetido' WHERE id=?`).run(it.id);
+      removed++;
+    } else kept.push(it);
+  }
+  return removed;
+}
+
 function failHistory(a, reason, title = '') {
   db.prepare(`INSERT INTO history(automation_id,status,error,title,at) VALUES(?,?,?,?,?)`).run(a.id, 'failed', reason, title, Date.now());
 }
@@ -236,6 +265,10 @@ async function handleForAutomation(a, instance, data, text) {
     let out = converted.text;
     const reason = checkFilters(c.filters, { text: out, price: converted.products[0] && converted.products[0].price, discount: converted.products[0] && converted.products[0].discount });
     if (reason) { failHistory(a, `Filtro: ${reason}`, out.split('\n')[0]); return; }
+    if (converted.products[0] && recentDuplicate(a, converted.products[0])) {
+      log('info', `${a.name}: produto repetido, não entrou na fila (${converted.products[0].title || 'sem nome'}).`);
+      return;
+    }
     if (c.remove_cta || c.ai_cta !== 'none') out = removeCta(out);
     if (c.ai_cta && c.ai_cta !== 'none' && converted.products[0]) {
       const phrase = await ai.cta(converted.products[0]);
@@ -276,6 +309,7 @@ async function handleForAutomation(a, instance, data, text) {
     const price = tags.price || p.price;
     const reason = checkFilters(c.filters, { text: `${p.title || ''}\n${text}`, price, discount: p.discount });
     if (reason) { failHistory(a, `Filtro: ${reason}`, p.title || link); continue; }
+    if (recentDuplicate(a, p)) { log('info', `${a.name}: produto repetido, não entrou na fila (${p.title || link}).`); continue; }
     const payload = {};
     if (tags.price) payload.price = tags.price;
     if (tags.old_price) payload.old_price = tags.old_price;
@@ -388,4 +422,4 @@ function start() {
   setTimeout(() => tick(), 15000);
 }
 
-module.exports = { start, tick, collect, plan, onWebhook, parseTags, captureCta, captureCoupon, removeCta, infoFromText, withinHours, score, sentTodayFor, nextSendAt };
+module.exports = { start, tick, collect, plan, onWebhook, parseTags, captureCta, captureCoupon, removeCta, infoFromText, dedupeQueue, withinHours, score, sentTodayFor, nextSendAt };

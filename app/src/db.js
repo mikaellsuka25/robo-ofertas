@@ -196,8 +196,8 @@ const AUTOMATION_DEFAULTS = {
     max_price: 500, min_commission: 0, per_keyword: 3, variety: 5, repost_days: 7, collect_every_min: 60,
   },
   promo: { origin: '', use_tags: true },
-  monitor: { monitored: [], capture_cta: false, capture_coupon: true, capture_image: false, order: 'chegada', cleanup_time: '' },
-  clone: { monitored: [], remove_cta: true, ai_cta: 'none', ai_cta_bold: true, capture_image: true, order: 'chegada', cleanup_time: '' },
+  monitor: { monitored: [], repost_days: 3, capture_cta: false, capture_coupon: true, capture_image: false, order: 'chegada', cleanup_time: '' },
+  clone: { monitored: [], repost_days: 3, remove_cta: true, ai_cta: 'none', ai_cta_bold: true, capture_image: true, order: 'chegada', cleanup_time: '' },
   replicador: { origin: '' },
 };
 const AUTOMATION_TYPES = {

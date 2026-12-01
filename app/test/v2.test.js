@@ -141,7 +141,7 @@ test('webhook: link no grupo de origem com tags vira promoção imediata', async
 
 test('monitoramento: captura cupom e imagem; filtro bloqueia', async () => {
   const id = store.saveAutomation({ name: 'Monitor', type: 'monitor', active: true, cfg: {
-    monitored: ['888@g.us'], dest: ['111@g.us'], mode: 'imediato', capture_coupon: true, capture_image: true, capture_cta: true,
+    monitored: ['888@g.us'], dest: ['111@g.us'], mode: 'imediato', repost_days: 0, capture_coupon: true, capture_image: true, capture_cta: true,
     templates: [], hour_start: '00:00', hour_end: '00:00', filters: { block: 'air fryer' } } });
   const before = F.state.sent.length;
   await engine.onWebhook({ event: 'MESSAGES_UPSERT', instance: 'robo', data: {
@@ -161,7 +161,7 @@ test('monitoramento: captura cupom e imagem; filtro bloqueia', async () => {
 
 test('monitoramento: Shopee sem dados do produto → usa nome, preço e foto da mensagem; sem nome → não envia', async () => {
   const id = store.saveAutomation({ name: 'Monitor 2', type: 'monitor', active: true, cfg: {
-    monitored: ['889@g.us'], dest: ['111@g.us'], mode: 'imediato', capture_image: false,
+    monitored: ['889@g.us'], dest: ['111@g.us'], mode: 'imediato', repost_days: 0, capture_image: false,
     templates: [], hour_start: '00:00', hour_end: '00:00' } });
   const before = F.state.sent.length;
   await engine.onWebhook({ event: 'messages.upsert', instance: 'robo', data: {
@@ -189,6 +189,26 @@ test('monitoramento: Shopee sem dados do produto → usa nome, preço e foto da 
   assert.strictEqual(sentSince(before).length, 2, 'sem nome do produto não manda mensagem vazia');
   const h = store.db.prepare(`SELECT error FROM history WHERE automation_id=? AND status='failed' ORDER BY id DESC`).get(id);
   assert.match(h.error, /não mandou os dados/);
+  store.saveAutomation({ ...store.getAutomation(id), active: false });
+});
+
+test('monitoramento: o mesmo produto (ou um quase igual) não entra duas vezes; botão tira repetidos', async () => {
+  const mk = (days) => store.saveAutomation({ name: 'Monitor Rep', type: 'monitor', active: true, cfg: {
+    monitored: ['890@g.us'], dest: ['111@g.us'], mode: 'fila', repost_days: days, templates: [], hour_start: '00:00', hour_end: '00:00' } });
+  const id = mk(3);
+  const msg = (mid, link, preco) => engine.onWebhook({ event: 'messages.upsert', instance: 'robo', data: {
+    key: { id: mid, remoteJid: '890@g.us' }, message: { conversation: `OFERTA\nKit 4 Potes de Metal com Tampa de Bambu Organizador Hermético\nPor R$ ${preco}\n${link}` } } });
+  const pend = () => store.db.prepare(`SELECT COUNT(*) n FROM queue WHERE automation_id=? AND status='pending'`).get(id).n;
+  await msg('RP1', 'https://shopee.com.br/product/901/1', '171,90');
+  await msg('RP2', 'https://shopee.com.br/product/901/1', '171,90'); // mesmo link
+  await msg('RP3', 'https://shopee.com.br/product/902/2', '191,90'); // outro vendedor, mesmo produto
+  assert.strictEqual(pend(), 1);
+  // com a trava desligada entram os repetidos; o botão limpa
+  store.saveAutomation({ ...store.getAutomation(id), cfg: { ...store.getAutomation(id).cfg, repost_days: 0 } });
+  await msg('RP4', 'https://shopee.com.br/product/903/3', '181,90');
+  assert.strictEqual(pend(), 2);
+  assert.strictEqual(engine.dedupeQueue(id), 1);
+  assert.strictEqual(pend(), 1);
   store.saveAutomation({ ...store.getAutomation(id), active: false });
 });
 
