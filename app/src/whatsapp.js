@@ -5,8 +5,18 @@ const path = require('node:path');
 const store = require('./db');
 
 let B = null; // módulo Baileys (ESM)
+// Correção conhecida do erro 405 (Connection Failure): o WhatsApp passou a recusar conexões que se
+// identificam como plataforma "WEB". Antes de carregar a biblioteca, troca para "MACOS".
+function patchPlatform() {
+  try {
+    const file = path.join(path.dirname(require.resolve('@whiskeysockets/baileys/package.json')), 'lib', 'Utils', 'validate-connection.js');
+    const src = fs.readFileSync(file, 'utf8');
+    if (src.includes('UserAgent.Platform.WEB,')) fs.writeFileSync(file, src.replace('UserAgent.Platform.WEB,', 'UserAgent.Platform.MACOS,'));
+  } catch {}
+}
+
 async function lib() {
-  if (!B) B = await import('@whiskeysockets/baileys');
+  if (!B) { patchPlatform(); B = await import('@whiskeysockets/baileys'); }
   return B;
 }
 const logger = require('pino')({ level: process.env.WA_LOG_LEVEL || 'silent' });
@@ -22,14 +32,20 @@ const hasSession = (name) => {
   try { return !!JSON.parse(fs.readFileSync(path.join(authDir(name), 'creds.json'), 'utf8')).me; } catch { return false; }
 };
 
-// Versão do WhatsApp Web: busca no máximo a cada 6 h e nunca trava a conexão esperando
+// Versão do WhatsApp Web: pega a atual direto do web.whatsapp.com (a lista da biblioteca fica velha),
+// no máximo a cada 6 h, e nunca trava a conexão esperando
 let waVersion = null, waVersionAt = 0;
-async function latestVersion(fetchLatestBaileysVersion) {
+async function latestVersion() {
   if (waVersion && Date.now() - waVersionAt < 6 * 3600000) return waVersion;
-  try {
-    const r = await Promise.race([fetchLatestBaileysVersion(), new Promise((_, rej) => setTimeout(() => rej(new Error('tempo')), 6000))]);
-    if (r && r.version) { waVersion = r.version; waVersionAt = Date.now(); }
-  } catch {}
+  const { fetchLatestWaWebVersion, fetchLatestBaileysVersion } = await lib();
+  const timeout = (p) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('tempo')), 6000))]);
+  for (const fn of [fetchLatestWaWebVersion, fetchLatestBaileysVersion]) {
+    if (typeof fn !== 'function') continue;
+    try {
+      const r = await timeout(fn({}));
+      if (r && r.version && (r.isLatest !== false || fn === fetchLatestBaileysVersion)) { waVersion = r.version; waVersionAt = Date.now(); break; }
+    } catch {}
+  }
   return waVersion;
 }
 
@@ -49,9 +65,9 @@ async function start(name) {
     const { default: makeWASocket, useMultiFileAuthState, fetchLatestBaileysVersion, DisconnectReason, Browsers } = await lib();
     fs.mkdirSync(dir, { recursive: true });
     const { state, saveCreds } = await useMultiFileAuthState(dir);
-    const version = await latestVersion(fetchLatestBaileysVersion);
+    const version = await latestVersion();
     const sock = makeWASocket({
-      auth: state, logger, ...(version ? { version } : {}), browser: Browsers.ubuntu('Chrome'),
+      auth: state, logger, ...(version ? { version } : {}), browser: Browsers.macOS('Chrome'),
       markOnlineOnConnect: false, syncFullHistory: false, generateHighQualityLinkPreview: true,
       getMessage: async (key) => recentSent.get(key.id),
     });
