@@ -5,6 +5,11 @@ const path = require('node:path');
 const store = require('./db');
 
 let B = null; // módulo Baileys (ESM)
+let sharpMod; // sharp (opcional) para preparar a foto da prévia do link
+const sharpLib = () => {
+  if (sharpMod === undefined) { try { sharpMod = require('sharp'); } catch { sharpMod = null; } }
+  return sharpMod;
+};
 // Correção conhecida do erro 405 (Connection Failure): o WhatsApp passou a recusar conexões que se
 // identificam como plataforma "WEB". Antes de carregar a biblioteca, troca para "MACOS".
 function patchPlatform() {
@@ -213,9 +218,21 @@ async function buildPreview(sock, text, card) {
   const preview = { 'canonical-url': matched, 'matched-text': matched, title: card.title || '', description: card.description || '' };
   if (card.image || card.imageBase64) {
     try {
-      const buf = await imageBuffer(card.image ? { url: card.image } : { base64: card.imageBase64 });
-      const { imageMessage } = await prepareWAMessageMedia({ image: buf }, { upload: sock.waUploadToServer, mediaTypeOverride: 'thumbnail-link' });
-      preview.jpegThumbnail = imageMessage && imageMessage.jpegThumbnail ? Buffer.from(imageMessage.jpegThumbnail) : undefined;
+      const raw = await imageBuffer(card.image ? { url: card.image } : { base64: card.imageBase64 });
+      // A Baileys gera a miniatura embutida com só 32 px (fica borrada no celular).
+      // Aqui a foto vai quadrada em boa resolução e a miniatura embutida sai nítida.
+      const media = { image: raw };
+      const sharp = sharpLib();
+      if (sharp) {
+        const HQ = 800, THUMB = 320;
+        media.image = await sharp(raw).rotate().resize(HQ, HQ, { fit: 'contain', background: '#ffffff' })
+          .flatten({ background: '#ffffff' }).jpeg({ quality: 85 }).toBuffer();
+        media.jpegThumbnail = await sharp(media.image).resize(THUMB, THUMB).jpeg({ quality: 75 }).toBuffer();
+        media.width = HQ; media.height = HQ;
+      }
+      const { imageMessage } = await prepareWAMessageMedia(media, { upload: sock.waUploadToServer, mediaTypeOverride: 'thumbnail-link' });
+      preview.jpegThumbnail = media.jpegThumbnail
+        || (imageMessage && imageMessage.jpegThumbnail ? Buffer.from(imageMessage.jpegThumbnail) : undefined);
       preview.highQualityThumbnail = imageMessage || undefined;
     } catch (err) {
       store.log('erro', `Prévia do link: não consegui preparar a foto (${err.message})`);

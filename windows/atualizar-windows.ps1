@@ -9,8 +9,22 @@ $log   = Join-Path $env:USERPROFILE 'robo-ofertas-atualizacao.log'
 function Log($m) { "$(Get-Date -Format 'yyyy-MM-dd HH:mm') $m" | Add-Content -Path $log -Encoding UTF8 }
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
+# Descobre a versão mais nova. Primeiro pelo endereço do git (não tem o limite de consultas da API,
+# que devolve "403 Proibido" quando muitas consultas saem da mesma internet); a API fica de reserva.
+function Get-MainSha {
+  try {
+    $r = Invoke-WebRequest "https://github.com/$repo.git/info/refs?service=git-upload-pack" -UseBasicParsing -Headers @{ 'User-Agent' = 'git/2.40' }
+    $c = $r.Content
+    if ($c -is [byte[]]) { $c = [Text.Encoding]::ASCII.GetString($c) }
+    $m = [regex]::Match($c, '([0-9a-f]{40}) refs/heads/main')
+    if ($m.Success) { return $m.Groups[1].Value }
+  } catch { }
+  return (Invoke-RestMethod "https://api.github.com/repos/$repo/commits/main" -Headers @{ 'User-Agent' = 'robo-ofertas' }).sha
+}
+
 try {
-  $sha = (Invoke-RestMethod "https://api.github.com/repos/$repo/commits/main" -Headers @{ 'User-Agent' = 'robo-ofertas' }).sha
+  $sha = Get-MainSha
+  if (-not $sha) { throw "não consegui descobrir a versão mais nova no GitHub" }
   $cur = if (Test-Path $state) { (Get-Content $state -Raw).Trim() } else { '' }
   if (($sha -eq $cur) -and -not $Forcar) { Log "Sem novidades."; exit 0 }
 
