@@ -226,10 +226,16 @@ async function buildPreview(sock, text, card) {
       const media = { image: raw };
       const sharp = sharpLib();
       if (sharp) {
-        const HQ = 800, THUMB = 320;
+        // O iPhone mostra a miniatura embutida esticada na largura da tela, então ela precisa
+        // ser grande: 720 px, com a qualidade baixando só se passar de ~90 KB.
+        const HQ = 800, THUMB = 720, MAX_THUMB = 90 * 1024;
         media.image = await sharp(raw).rotate().resize(HQ, HQ, { fit: 'contain', background: '#ffffff' })
           .flatten({ background: '#ffffff' }).jpeg({ quality: 85 }).toBuffer();
-        media.jpegThumbnail = await sharp(media.image).resize(THUMB, THUMB).jpeg({ quality: 75 }).toBuffer();
+        for (const q of [82, 72, 62, 52]) {
+          media.jpegThumbnail = await sharp(media.image).resize(THUMB, THUMB).jpeg({ quality: q, mozjpeg: true }).toBuffer();
+          if (media.jpegThumbnail.length <= MAX_THUMB) break;
+        }
+        if (media.jpegThumbnail.length > MAX_THUMB) media.jpegThumbnail = await sharp(media.image).resize(480, 480).jpeg({ quality: 60, mozjpeg: true }).toBuffer();
         media.width = HQ; media.height = HQ;
       }
       const { imageMessage } = await prepareWAMessageMedia(media, { upload: sock.waUploadToServer, mediaTypeOverride: 'thumbnail-link' });
