@@ -215,7 +215,9 @@ async function buildPreview(sock, text, card) {
   const urls = String(text).match(/https?:\/\/[^\s*~_]+/g) || [];
   const matched = (card.url && urls.find((u) => u === card.url || u.startsWith(card.url))) || urls[0];
   if (!matched) return undefined;
-  const preview = { 'canonical-url': matched, 'matched-text': matched, title: card.title || '', description: card.description || '' };
+  // Sem título o WhatsApp descarta a prévia inteira (sai só o texto). Para "só a foto",
+  // vai um caractere invisível no lugar do título.
+  const preview = { 'canonical-url': matched, 'matched-text': matched, title: card.title || '\u2800', description: card.description || '' };
   if (card.image || card.imageBase64) {
     try {
       const raw = await imageBuffer(card.image ? { url: card.image } : { base64: card.imageBase64 });

@@ -29,6 +29,18 @@ function couponValueLabel(c) {
   return c.kind === 'brl' ? `R$ ${brl(c.value)}` : `${Number(c.value).toLocaleString('pt-BR')}%`;
 }
 
+// Põe o valor do cupom na frase. Sem valor conhecido, tira o pedaço que dependia dele
+// ("e ganhe {valor} OFF", "de {valor}", [trecho com {valor}]) em vez de deixar "ganhe  OFF".
+function fillValor(phrase, label) {
+  if (label) return phrase.replace(/\[([^\]]*\{valor\}[^\]]*)\]/g, '$1').replace(/\{valor\}/g, label);
+  return phrase
+    .replace(/\s*\[[^\]]*\{valor\}[^\]]*\]/g, '')
+    .replace(/\s*(?:e\s+)?ganhe\s+\{valor\}(?:\s+(?:OFF|de\s+desconto))?/gi, '')
+    .replace(/\s+de\s+\{valor\}(?:\s+OFF)?/gi, '')
+    .replace(/\s*\{valor\}(?:\s+OFF)?/gi, '')
+    .replace(/[ \t]{2,}/g, ' ').trim();
+}
+
 // ---------- Modelos ----------
 function pickTemplate(ids, storeName = 'shopee') {
   const all = ids && ids.length
@@ -70,7 +82,7 @@ async function variables(p, opts = {}) {
   const needsAi = /\{(cta_ia|cta_ia_m|chamada)\}/.test(opts.template || '');
   if (needsAi) ctaText = opts.cta_ai || await ai.cta(p);
   const phrase = coupon && coupon.code
-    ? String(store.get('coupon_phrase') || '').replace(/\{codigo\}/g, coupon.code).replace(/\{valor\}/g, couponValueLabel(coupon) || '')
+    ? fillValor(String(store.get('coupon_phrase') || '').replace(/\{codigo\}/g, coupon.code), couponValueLabel(coupon))
     : '';
   const publicUrl = store.publicBase();
   return {
@@ -109,4 +121,4 @@ async function renderProduct(p, { templateIds, template, couponIds, coupon, ...o
   return { text, coupon: c, vars };
 }
 
-module.exports = { fill, variables, renderProduct, bestCoupon, couponDiscount, pickTemplate, couponValueLabel };
+module.exports = { fillValor, fill, variables, renderProduct, bestCoupon, couponDiscount, pickTemplate, couponValueLabel };
