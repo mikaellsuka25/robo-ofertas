@@ -268,7 +268,45 @@ function capturePreviewThumb(data) {
 }
 
 async function afterEnqueue(a, item) {
-  if (a.cfg.mode === 'imediato' && withinHours(a.cfg)) await dispatch.sendItem(item, { automation: a });
+  if (a.cfg.mode === 'imediato' && withinHours(a.cfg) && !(await dropIfNoPhoto(item, a))) await dispatch.sendItem(item, { automation: a });
+}
+
+// ---------- Anúncios sem foto ----------
+// Sem a foto oficial do produto, a prévia sai com a miniatura borrada copiada do grupo de origem.
+// Antes de enviar, o robô tenta achar a foto na Shopee; se não achar, descarta o anúncio
+// (aparece em Histórico → Falhas). Desliga em Modo de envio → "Descartar anúncios sem foto".
+const hasPhoto = (pl, p) => !!(pl.image_file || pl.image_url || (p && p.image_url));
+async function dropIfNoPhoto(item, a) {
+  if (store.get('skip_no_photo') === '0' || !item || !item.product_id) return false;
+  const pl = parse(item.payload, {});
+  if ((pl.media || (a && a.cfg && a.cfg.media) || 'preview') === 'texto') return false;
+  let p = db.prepare('SELECT * FROM products WHERE id=?').get(item.product_id);
+  if (hasPhoto(pl, p)) return false;
+  if (p) p = await dispatch.refreshProduct(p);
+  if (hasPhoto(pl, p)) return false;
+  const r = db.prepare(`UPDATE queue SET status='skipped', error='sem foto' WHERE id=? AND status='pending'`).run(item.id);
+  if (r.changes) {
+    db.prepare(`INSERT INTO history(queue_id,automation_id,product_id,status,error,title,at) VALUES(?,?,?,?,?,?,?)`)
+      .run(item.id, item.automation_id || null, item.product_id, 'failed', 'Descartado: anúncio sem foto do produto', (p && p.title) || '', Date.now());
+    log('info', `Descartado (sem foto): ${((p && p.title) || '').slice(0, 60)}`);
+  }
+  return true;
+}
+
+// Faxina contínua: confere alguns itens sem foto da fila por vez
+async function sweepNoPhoto(a, max = 3) {
+  if (store.get('skip_no_photo') === '0') return 0;
+  const items = db.prepare(`SELECT q.* FROM queue q LEFT JOIN products p ON p.id=q.product_id
+    WHERE q.automation_id=? AND q.status='pending' AND q.product_id IS NOT NULL AND (p.image_url IS NULL OR p.image_url='')
+    ORDER BY q.id LIMIT 20`).all(a.id);
+  let dropped = 0, checked = 0;
+  for (const it of items) {
+    const pl = parse(it.payload, {});
+    if (pl.image_file || pl.image_url) continue;
+    if (checked++ >= max) break;
+    if (await dropIfNoPhoto(it, a)) dropped++;
+  }
+  return dropped;
 }
 
 async function handleForAutomation(a, instance, data, text) {
@@ -424,6 +462,7 @@ async function tickAccount() {
         }
       }
       if (!a.active || paused) continue;
+      await sweepNoPhoto(a).catch((err) => log('erro', `Faxina sem foto: ${err.message}`));
       if (a.type === 'busca' && now - (a.last_run || 0) >= Math.max(15, Number(c.collect_every_min) || 60) * 60000) {
         collect(a).catch((err) => log('erro', `${a.name}: ${err.message}`));
       }
@@ -431,7 +470,13 @@ async function tickAccount() {
       if (Number(c.max_per_day) > 0 && sentTodayFor(a.id) >= Number(c.max_per_day)) continue;
       const next = nextSendAt.get(a.id) || 0;
       if (c.mode === 'fila' && now < next) continue;
-      const [item] = plan(a, 1);
+      // anúncio sem foto é descartado e o próximo sai no lugar, sem esperar o intervalo
+      let item = null;
+      for (let tries = 0; tries < 5; tries++) {
+        [item] = plan(a, 1);
+        if (!item || !(await dropIfNoPhoto(item, a))) break;
+        item = null;
+      }
       if (!item) continue;
       await dispatch.sendItem(item, { automation: a });
       const interval = Math.max(1, Number(c.interval_min) || 10) + (Math.random() * 2 - 1) * (Number(c.jitter_min) || 0);
@@ -449,4 +494,4 @@ function start() {
   setTimeout(() => tick(), 15000);
 }
 
-module.exports = { start, tick, collect, plan, onWebhook, parseTags, captureCta, captureCoupon, removeCta, removeMentions, infoFromText, dedupeQueue, removeNoPhoto, withinHours, score, sentTodayFor, nextSendAt };
+module.exports = { start, tick, collect, plan, onWebhook, parseTags, captureCta, captureCoupon, removeCta, removeMentions, infoFromText, dedupeQueue, removeNoPhoto, dropIfNoPhoto, sweepNoPhoto, withinHours, score, sentTodayFor, nextSendAt };

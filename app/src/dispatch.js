@@ -239,4 +239,4 @@ function saveImage(base64, mimetype = 'image/jpeg') {
   return name;
 }
 
-module.exports = { sendItem, enqueue, buildMessage, resolveDestinations, planInstances, openInstances, listInstances, saveImage };
+module.exports = { refreshProduct, sendItem, enqueue, buildMessage, resolveDestinations, planInstances, openInstances, listInstances, saveImage };

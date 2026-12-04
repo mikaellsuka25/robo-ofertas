@@ -174,11 +174,17 @@ test('monitoramento: Shopee sem dados do produto → usa nome, preço e foto da 
   assert.match(txt, /Por R\$ 59,90/);
   assert.match(txt, /De ~R\$ 129,90~/);
   assert.strictEqual(s[0].type, 'sendMedia', 'sem foto da Shopee, usa a foto da mensagem');
-  // mensagem de texto com prévia do link: a miniatura vira a foto da nossa prévia
-  await engine.onWebhook({ event: 'messages.upsert', instance: 'robo', data: {
-    key: { id: 'N3', remoteJid: '889@g.us' }, message: { extendedTextMessage: {
-      text: 'CORRE\nPercarbonato de Sódio Tira Mancha 1kg\nPor R$ 14,80\nhttps://shopee.com.br/product/777/664',
+  // mensagem de texto com prévia do link, sem foto da Shopee: só a miniatura borrada → descartada
+  const percarb = (mid, prod = '664') => engine.onWebhook({ event: 'messages.upsert', instance: 'robo', data: {
+    key: { id: mid, remoteJid: '889@g.us' }, message: { extendedTextMessage: {
+      text: 'CORRE\nPercarbonato de Sódio Tira Mancha 1kg\nPor R$ 14,80\nhttps://shopee.com.br/product/777/' + prod,
       jpegThumbnail: Buffer.from('miniatura-jpeg') } } } });
+  await percarb('N3');
+  assert.strictEqual(sentSince(before).length, 1, 'sem foto do produto: descartado');
+  // com "Descartar anúncios sem foto" desligado, a miniatura vira a foto da nossa prévia
+  store.set('skip_no_photo', '0');
+  await percarb('N3b', '663');
+  store.set('skip_no_photo', '1');
   const s2 = sentSince(before);
   assert.strictEqual(s2.length, 2);
   assert.strictEqual(s2[1].type, 'sendText');
@@ -225,6 +231,22 @@ test('fila: botão tira só os anúncios sem foto', () => {
   assert.strictEqual(engine.removeNoPhoto(id), 2);
   assert.strictEqual(store.db.prepare(`SELECT COUNT(*) n FROM queue WHERE automation_id=? AND status='pending'`).get(id).n, 2);
   assert.strictEqual(store.db.prepare(`SELECT COUNT(*) n FROM queue WHERE automation_id=? AND error='sem foto'`).get(id).n, 2);
+});
+
+test('fila: anúncio sem foto é descartado sozinho antes de enviar (e dá para desligar)', async () => {
+  const id = store.saveAutomation({ name: 'Fila Auto Foto', type: 'fila', active: false, cfg: { dest: ['111@g.us'], mode: 'fila', templates: [] } });
+  const pid = store.db.prepare(`INSERT INTO products(store,item_key,title,price,image_url,link,created_at) VALUES('shopee',NULL,'Produto Que Nao Existe Xyz',10,NULL,'https://l',0)`).run().lastInsertRowid;
+  const add = () => store.db.prepare(`INSERT INTO queue(automation_id,product_id,payload,status,created_at) VALUES(?,?,'{}','pending',0)`).run(id, pid).lastInsertRowid;
+  const a = store.getAutomation(id);
+  const q1 = add();
+  assert.strictEqual(await engine.dropIfNoPhoto(store.db.prepare('SELECT * FROM queue WHERE id=?').get(q1), a), true);
+  assert.strictEqual(store.db.prepare('SELECT status, error FROM queue WHERE id=?').get(q1).error, 'sem foto');
+  assert.ok(store.db.prepare(`SELECT COUNT(*) n FROM history WHERE queue_id=? AND error LIKE 'Descartado%'`).get(q1).n === 1);
+  store.set('skip_no_photo', '0');
+  const q2 = add();
+  assert.strictEqual(await engine.dropIfNoPhoto(store.db.prepare('SELECT * FROM queue WHERE id=?').get(q2), a), false);
+  store.set('skip_no_photo', '1');
+  store.db.prepare(`UPDATE queue SET status='skipped' WHERE id=?`).run(q2);
 });
 
 test('nunca copia menções a outros perfis (@perfil, curadoria, convite de grupo)', () => {

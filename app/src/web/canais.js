@@ -187,7 +187,9 @@ module.exports = (r) => {
         <small>Para Alternada e Dividida, todos os números precisam estar nos grupos de destino.</small></div>
       <div class="card"><h2>Prévia do link</h2>
         ${check('preview_title', 'Mostrar o nome e o preço do produto junto com a foto na prévia', s.preview_title !== '0')}
-        <small>A prévia é montada pelo robô com a foto oficial do produto. Desmarcado, aparece só a foto e o endereço.</small></div>
+        <small>A prévia é montada pelo robô com a foto oficial do produto. Desmarcado, aparece só a foto e o endereço.</small>
+        ${check('skip_no_photo', 'Descartar anúncios sem foto do produto', s.skip_no_photo !== '0')}
+        <small>Sem a foto oficial a prévia sai borrada. Antes de enviar, o robô procura a foto na Shopee; se não achar, tira o anúncio da fila (fica em Histórico → Falhas).</small></div>
       <div class="card"><h2>Marca d'água nas fotos</h2>
         ${images.available() ? '' : '<p class="warn">O tratamento de imagens não está disponível nesta instalação; as fotos saem originais.</p>'}
         ${check('watermark_enabled', 'Colocar marca d\'água nas fotos (envios com imagem)', s.watermark_enabled === '1')}
@@ -203,6 +205,7 @@ module.exports = (r) => {
     const f = ctx.form;
     if (['automacao', 'alternada', 'dividida'].includes(f.instance_mode)) store.set('instance_mode', f.instance_mode);
     store.set('preview_title', f.preview_title ? '1' : '0');
+    store.set('skip_no_photo', f.skip_no_photo ? '1' : '0');
     store.set('watermark_enabled', f.watermark_enabled ? '1' : '0');
     store.set('watermark_text', String(f.watermark_text || '').slice(0, 30));
     if (['pequena', 'media', 'grande'].includes(f.watermark_size)) store.set('watermark_size', f.watermark_size);
