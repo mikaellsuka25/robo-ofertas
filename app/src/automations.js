@@ -228,6 +228,22 @@ function dedupeQueue(automationId) {
   return removed;
 }
 
+// Tira da fila os anúncios sem foto do produto (os que aparecem com o 🛍️ na fila).
+// Sem a foto oficial, a prévia sai com a miniatura borrada copiada do grupo de origem.
+function removeNoPhoto(automationId) {
+  const items = db.prepare(`SELECT q.id, q.payload, p.image_url FROM queue q LEFT JOIN products p ON p.id=q.product_id
+    WHERE q.automation_id=? AND q.status='pending'`).all(automationId);
+  let removed = 0;
+  for (const it of items) {
+    let pl = {};
+    try { pl = JSON.parse(it.payload || '{}') || {}; } catch {}
+    if (it.image_url || pl.image_file || pl.image_url) continue;
+    db.prepare(`UPDATE queue SET status='skipped', error='sem foto' WHERE id=?`).run(it.id);
+    removed++;
+  }
+  return removed;
+}
+
 function failHistory(a, reason, title = '') {
   db.prepare(`INSERT INTO history(automation_id,status,error,title,at) VALUES(?,?,?,?,?)`).run(a.id, 'failed', reason, title, Date.now());
 }
@@ -433,4 +449,4 @@ function start() {
   setTimeout(() => tick(), 15000);
 }
 
-module.exports = { start, tick, collect, plan, onWebhook, parseTags, captureCta, captureCoupon, removeCta, removeMentions, infoFromText, dedupeQueue, withinHours, score, sentTodayFor, nextSendAt };
+module.exports = { start, tick, collect, plan, onWebhook, parseTags, captureCta, captureCoupon, removeCta, removeMentions, infoFromText, dedupeQueue, removeNoPhoto, withinHours, score, sentTodayFor, nextSendAt };

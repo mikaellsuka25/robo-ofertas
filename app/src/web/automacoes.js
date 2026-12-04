@@ -289,6 +289,7 @@ module.exports = (r) => {
       <div class="card"><h2>Próximas (${total})</h2><p class="muted">Na ordem em que vão sair.</p>
         <div class="row" style="margin-bottom:8px">${a.type === 'busca' ? `<form method="post" action="/automacoes/${a.id}/buscar"><button class="small sec">🔎 Buscar agora</button></form>` : ''}
         ${total > 1 ? `<form method="post" action="/automacoes/${a.id}/repetidos"><button class="small sec">♻️ Tirar repetidos</button></form>` : ''}
+        ${total ? `<form method="post" action="/automacoes/${a.id}/sem-foto" onsubmit="return confirm('Tirar da fila os anúncios sem foto?')"><button class="small sec">🖼️ Tirar sem foto</button></form>` : ''}
         ${total ? `<form method="post" action="/automacoes/${a.id}/limpar" onsubmit="return confirm('Tirar tudo da fila?')"><button class="small sec">🧹 Limpar fila</button></form>` : ''}</div>
         ${next.map((q) => row(q, `<form method="post" action="/fila/${q.id}/enviar"><button class="small">Enviar agora</button></form>
           <form method="post" action="/fila/${q.id}/pular"><button class="small sec">Pular</button></form>
@@ -298,6 +299,10 @@ module.exports = (r) => {
   r.post('/automacoes/:id/repetidos', (ctx) => {
     const n = require('../automations').dedupeQueue(Number(ctx.params.id));
     ctx.back(`/automacoes/${ctx.params.id}/fila`, n ? `${n} repetido(s) tirados da fila.` : 'Nenhum repetido na fila.');
+  });
+  r.post('/automacoes/:id/sem-foto', (ctx) => {
+    const n = require('../automations').removeNoPhoto(Number(ctx.params.id));
+    ctx.back(`/automacoes/${ctx.params.id}/fila`, n ? `${n} anúncio(s) sem foto tirados da fila.` : 'Nenhum anúncio sem foto na fila.');
   });
   r.post('/automacoes/:id/limpar', (ctx) => {
     const n = db.prepare(`UPDATE queue SET status='skipped', error='fila limpa' WHERE automation_id=? AND status='pending'`).run(Number(ctx.params.id)).changes;

@@ -212,6 +212,21 @@ test('monitoramento: o mesmo produto (ou um quase igual) não entra duas vezes; 
   store.saveAutomation({ ...store.getAutomation(id), active: false });
 });
 
+test('fila: botão tira só os anúncios sem foto', () => {
+  const id = store.saveAutomation({ name: 'Fila Foto', type: 'fila', active: false, cfg: { dest: ['111@g.us'], mode: 'fila', templates: [] } });
+  const prod = (img) => store.db.prepare(`INSERT INTO products(store,item_key,title,price,image_url,link,created_at) VALUES('shopee',?,?,10,?,'https://l',0)`)
+    .run('k' + Math.random(), 'P', img).lastInsertRowid;
+  const q = (pid, payload = {}) => store.db.prepare(`INSERT INTO queue(automation_id,product_id,payload,status,created_at) VALUES(?,?,?,'pending',0)`)
+    .run(id, pid, JSON.stringify(payload));
+  q(prod('https://img/1.jpg'));                       // com foto: fica
+  q(prod(null), { image_file: 'capturada.jpg' });     // foto capturada do grupo: fica
+  q(prod(null), { preview_file: 'mini.jpg' });        // só a miniatura borrada: sai
+  q(prod(null));                                      // sem foto: sai
+  assert.strictEqual(engine.removeNoPhoto(id), 2);
+  assert.strictEqual(store.db.prepare(`SELECT COUNT(*) n FROM queue WHERE automation_id=? AND status='pending'`).get(id).n, 2);
+  assert.strictEqual(store.db.prepare(`SELECT COUNT(*) n FROM queue WHERE automation_id=? AND error='sem foto'`).get(id).n, 2);
+});
+
 test('nunca copia menções a outros perfis (@perfil, curadoria, convite de grupo)', () => {
   assert.strictEqual(engine.infoFromText('OLHA\ncuradoria @gii.promodecasa\nhttps://s.shopee.com.br/x').title, null);
   const out = engine.removeMentions('PROMO\nFerro de passar\nPor R$ 85\nhttps://s.shopee.com.br/x\ncuradoria @gii.promodecasa\nSiga a gente no insta\nhttps://chat.whatsapp.com/abc');
