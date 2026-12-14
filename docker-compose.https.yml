@@ -1,0 +1,26 @@
+# Cadeado (https) com o seu domínio. Liga sozinho quando o .env do servidor tem:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.https.yml
+#   DOMAIN=seudominio.com.br
+# O Caddy pede e renova o certificado sozinho e passa tudo para o robô.
+services:
+  robo:
+    ports: !reset []
+  https:
+    image: caddy:2-alpine
+    restart: always
+    depends_on: [robo]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?coloque DOMAIN=seudominio.com.br no .env}
+    command: >
+      sh -c 'printf "%s, www.%s {\n  reverse_proxy robo:3000\n}\n" "$$DOMAIN" "$$DOMAIN" > /etc/caddy/Caddyfile
+      && exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile'
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:
