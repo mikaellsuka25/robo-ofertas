@@ -145,7 +145,9 @@ module.exports = (r) => {
     const inst = ctx.form.inst;
     let n = 0;
     for (const v of ctx.form.getAll('g')) {
-      const [id, name, size] = v.split('|');
+      // o nome do grupo pode ter "|" (ex.: "Promoções | 1"): id antes da 1ª barra, tamanho depois da última
+      const a = v.indexOf('|'), b = v.lastIndexOf('|');
+      const id = v.slice(0, a), name = a < b ? v.slice(a + 1, b) : '', size = v.slice(b + 1);
       if (!/@g\.us$/.test(id)) continue;
       db.prepare(`INSERT INTO destinations(id,channel,name,instance,size,active,created_at) VALUES(?,?,?,?,?,1,?)
         ON CONFLICT(id) DO UPDATE SET name=excluded.name, size=excluded.size`).run(id, 'whatsapp', name, inst, Number(size) || 0, Date.now());

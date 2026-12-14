@@ -87,6 +87,14 @@ test('todas as páginas do menu abrem', async () => {
   }
 });
 
+test('cadastrar grupo com "|" no nome guarda nome e tamanho certos', async () => {
+  await post('/grupos/cadastrar', [['inst', 'robo'], ['g', '333@g.us|Promoções da Carminha 🛍️ | 1|987']]);
+  const d = require('../src/db').db.prepare(`SELECT name, size FROM destinations WHERE id='333@g.us'`).get();
+  assert.strictEqual(d.name, 'Promoções da Carminha 🛍️ | 1');
+  assert.strictEqual(d.size, 987);
+  require('../src/db').db.prepare(`DELETE FROM destinations WHERE id='333@g.us'`).run();
+});
+
 test('criar automação de promoção pelo formulário', async () => {
   await post('/grupos/cadastrar', [['inst', 'robo'], ['g', '222@g.us|Achadinhos|200']]);
   const r = await post('/automacoes/nova', [['type', 'promo'], ['name', 'Meus links'], ['origin', '999@g.us'], ['dest', '222@g.us'],
