@@ -127,16 +127,17 @@ module.exports = (r) => {
       <div class="card"><h2>Grupos que recebem ofertas (${dests.length})</h2>
         <form method="post" action="/grupos/atualizar" style="margin-bottom:8px"><button class="small sec">Atualizar nomes e tamanhos</button></form>
         <datalist id="cats">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
-        <table><tr><th>Grupo</th><th>Categoria</th><th>Enviar por</th><th></th></tr>
-        ${dests.map((d) => `<tr><td><b>${esc(d.name)}</b><br><small>${d.channel === 'telegram' ? '✈️ Telegram' : '💬 WhatsApp'}${d.size ? ` · ${d.size} pessoas` : ''}${d.active ? '' : ' · <span class="bad">desativado</span>'}</small></td>
-          <td colspan="3"><form method="post" action="/grupos/${encodeURIComponent(d.id)}/salvar" class="row">
-            <input name="category" list="cats" value="${esc(d.category || '')}" placeholder="sem categoria" style="max-width:170px">
-            <input name="sub_id" value="${esc(d.sub_id || '')}" placeholder="Sub-ID (opcional)" maxlength="50" pattern="[A-Za-z0-9]*" title="Só letras e números, sem espaço" style="max-width:150px">
-            ${d.channel === 'telegram' ? '<span class="muted" style="min-width:150px">bot do Telegram</span>' : `<select name="instance" style="max-width:170px">${instOpts.map(([v, l]) => `<option value="${esc(v)}" ${v === d.instance ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`}
-            <label class="chk" style="border:0"><input type="checkbox" name="active" value="1" ${d.active ? 'checked' : ''}>ativo</label>
-            <button class="small sec">Salvar</button></form>
-            <form method="post" action="/grupos/${encodeURIComponent(d.id)}/remover" onsubmit="return confirm('Remover este destino?')" style="margin-top:4px"><button class="small danger">Remover</button></form></td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nenhum destino ainda.</td></tr>'}
+        <form method="post" action="/grupos/salvar-tudo" id="grupos-todos"></form>
+        <table><tr><th>Grupo</th><th>Categoria</th><th>Sub-ID</th><th>Enviar por</th><th></th></tr>
+        ${dests.map((d, i) => `<tr><td><b>${esc(d.name)}</b><br><small>${d.channel === 'telegram' ? '✈️ Telegram' : '💬 WhatsApp'}${d.size ? ` · ${d.size} pessoas` : ''}${d.active ? '' : ' · <span class="bad">desativado</span>'}</small></td>
+          <td><input type="hidden" form="grupos-todos" name="id_${i}" value="${esc(d.id)}">
+            <input form="grupos-todos" name="category_${i}" list="cats" value="${esc(d.category || '')}" placeholder="sem categoria" style="max-width:170px"></td>
+          <td><input form="grupos-todos" name="sub_id_${i}" value="${esc(d.sub_id || '')}" placeholder="Sub-ID (opcional)" maxlength="50" pattern="[A-Za-z0-9]*" title="Só letras e números, sem espaço" style="max-width:150px"></td>
+          <td class="row">${d.channel === 'telegram' ? '<span class="muted" style="min-width:150px">bot do Telegram</span>' : `<select form="grupos-todos" name="instance_${i}" style="max-width:170px">${instOpts.map(([v, l]) => `<option value="${esc(v)}" ${v === d.instance ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`}
+            <label class="chk" style="border:0"><input form="grupos-todos" type="checkbox" name="active_${i}" value="1" ${d.active ? 'checked' : ''}>ativo</label></td>
+          <td><form method="post" action="/grupos/${encodeURIComponent(d.id)}/remover" onsubmit="return confirm('Remover este destino?')"><button class="small danger">Remover</button></form></td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nenhum destino ainda.</td></tr>'}
         </table>
+        ${dests.length ? `<input type="hidden" form="grupos-todos" name="total" value="${dests.length}"><p><button form="grupos-todos">Salvar tudo</button></p>` : ''}
         <small>Categorias juntam vários grupos (WhatsApp e Telegram). Nas automações, você pode marcar uma categoria em vez de cada grupo.<br>
         <b>Sub-ID:</b> etiqueta da Shopee (só letras e números) para saber de qual grupo veio cada clique e venda. Cada grupo com Sub-ID recebe o próprio link; aparece como Sub_id1 nos relatórios do painel de afiliados da Shopee.</small></div>`);
   });
@@ -165,6 +166,19 @@ module.exports = (r) => {
       } catch {}
     }
     ctx.back('/grupos', `${n} destino(s) atualizados.`);
+  });
+  r.post('/grupos/salvar-tudo', (ctx) => {
+    const f = ctx.form, total = Math.min(500, Number(f.total) || 0);
+    let n = 0;
+    for (let i = 0; i < total; i++) {
+      const id = f[`id_${i}`];
+      const d = id && db.prepare('SELECT * FROM destinations WHERE id=?').get(id);
+      if (!d) continue;
+      n += db.prepare('UPDATE destinations SET category=?, instance=?, active=?, sub_id=? WHERE id=?')
+        .run(String(f[`category_${i}`] || '').trim().slice(0, 40), f[`instance_${i}`] || d.instance, f[`active_${i}`] ? 1 : 0,
+          String(f[`sub_id_${i}`] || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 50) || null, id).changes;
+    }
+    ctx.back('/grupos', `${n} grupo(s) salvos.`);
   });
   r.post('/grupos/:id/salvar', (ctx) => {
     const id = decodeURIComponent(ctx.params.id);

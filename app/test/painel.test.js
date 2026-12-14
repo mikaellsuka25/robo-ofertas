@@ -95,6 +95,25 @@ test('cadastrar grupo com "|" no nome guarda nome e tamanho certos', async () =>
   require('../src/db').db.prepare(`DELETE FROM destinations WHERE id='333@g.us'`).run();
 });
 
+test('grupos: "Salvar tudo" grava categoria, Sub-ID, número e ativo de todos de uma vez', async () => {
+  const store = require('../src/db');
+  await post('/grupos/cadastrar', [['inst', 'robo'], ['g', '444@g.us|Grupo A | 1|10'], ['g', '555@g.us|Grupo B | 2|20']]);
+  const html = await (await get('/grupos')).text();
+  assert.match(html, /Salvar tudo/);
+  const ids = [...html.matchAll(/name="id_(\d+)" value="([^"]+)"/g)].map((m) => [m[1], m[2].replace(/&#39;/g, "'")]);
+  assert.ok(ids.length >= 2);
+  const body = [['total', String(ids.length)]];
+  ids.forEach(([i, id], k) => { body.push([`id_${i}`, id], [`category_${i}`, k === 0 ? 'Casa' : ''], [`sub_id_${i}`, `grupo${k + 1}`], [`instance_${i}`, 'robo']); if (k > 0) body.push([`active_${i}`, '1']); });
+  const r = await post('/grupos/salvar-tudo', body);
+  assert.match(decodeURIComponent(r.headers.get('location')), new RegExp(`${ids.length} grupo\\(s\\) salvos`));
+  const first = store.db.prepare('SELECT * FROM destinations WHERE id=?').get(ids[0][1]);
+  assert.strictEqual(first.category, 'Casa'); assert.strictEqual(first.sub_id, 'grupo1'); assert.strictEqual(first.active, 0);
+  const second = store.db.prepare('SELECT * FROM destinations WHERE id=?').get(ids[1][1]);
+  assert.strictEqual(second.sub_id, 'grupo2'); assert.strictEqual(second.active, 1);
+  for (const [, id] of ids) store.db.prepare(`UPDATE destinations SET active=1, sub_id=NULL, category=NULL WHERE id=?`).run(id);
+  store.db.prepare(`DELETE FROM destinations WHERE id IN ('444@g.us','555@g.us')`).run();
+});
+
 test('criar automação de promoção pelo formulário', async () => {
   await post('/grupos/cadastrar', [['inst', 'robo'], ['g', '222@g.us|Achadinhos|200']]);
   const r = await post('/automacoes/nova', [['type', 'promo'], ['name', 'Meus links'], ['origin', '999@g.us'], ['dest', '222@g.us'],
