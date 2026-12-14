@@ -31,7 +31,7 @@ fi
 cd "$DIR"
 
 say "3/4 Criando senhas"
-rnd() { tr -dc 'A-Za-z0-9' </dev/urandom | head -c "$1"; }
+rnd() { tr -dc 'A-Za-z0-9' </dev/urandom | head -c "$1" || true; }
 getv() { [ -f .env ] && grep "^$1=" .env | head -1 | cut -d= -f2- || true; }
 PANEL_PASSWORD="$(getv PANEL_PASSWORD)"; PANEL_PASSWORD="${PANEL_PASSWORD:-$(rnd 10)}"
 EVO_KEY="$(getv EVOLUTION_API_KEY)"; EVO_KEY="${EVO_KEY:-$(rnd 32)}"
