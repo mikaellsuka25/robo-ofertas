@@ -155,6 +155,36 @@ test('rotador manda para o grupo com vaga e vitrine pública', async () => {
   assert.strictEqual(r.headers.get('location'), 'https://s.shopee.com.br/m');
 });
 
+test('rotador: acompanhamento de quem entrou e saiu, total e por grupo', async () => {
+  const store = require('../src/db');
+  const rot = store.db.prepare('SELECT * FROM rotators').get();
+  const now = Date.now();
+  assert.strictEqual(store.groupEvent('111@g.us', 'entrou', '5511999990001@s.whatsapp.net', now), true);
+  assert.strictEqual(store.groupEvent('111@g.us', 'entrou', '5511999990001@s.whatsapp.net', now + 1000), false, 'aviso repetido (2 números no grupo) conta uma vez');
+  store.groupEvent('111@g.us', 'entrou', '5511999990002@s.whatsapp.net', now);
+  store.groupEvent('222@g.us', 'entrou', '5511999990003@s.whatsapp.net', now);
+  store.groupEvent('222@g.us', 'saiu', '5511999990004@s.whatsapp.net', now);
+  store.groupEvent('999@g.us', 'entrou', '5511999990005@s.whatsapp.net', now); // grupo fora do rotador
+  assert.strictEqual(store.groupEvent('111@g.us', 'promoveu', 'x', now), false);
+  const who = store.db.prepare('SELECT who FROM group_events LIMIT 1').get().who;
+  assert.ok(!/5511/.test(who), 'não guarda o número da pessoa');
+  let r = await get('/rotador');
+  let html = await r.text();
+  assert.match(html, /Hoje: <b>3<\/b> entraram · <b>1<\/b> saíram/);
+  r = await get(`/rotador/${rot.id}/acompanhamento?dias=7`);
+  html = await r.text();
+  assert.strictEqual(r.status, 200);
+  assert.match(html, /Entraram<\/small><h2[^>]*>3</);
+  assert.match(html, /Saíram<\/small><h2[^>]*>1</);
+  assert.match(html, /<b>Total<\/b>/);
+  r = await get(`/rotador/${rot.id}/acompanhamento?dias=30&grupo=${encodeURIComponent('222@g.us')}`);
+  html = await r.text();
+  assert.match(html, /Entraram<\/small><h2[^>]*>1</);
+  assert.match(html, /Saíram<\/small><h2[^>]*>1</);
+  r = await get(`/rotador/${rot.id}/acompanhamento?dias=1`);
+  assert.strictEqual(r.status, 200);
+});
+
 test('gerador público converte link', async () => {
   const store = require('../src/db');
   store.set('gerador_enabled', '1');

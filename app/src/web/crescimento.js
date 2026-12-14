@@ -52,6 +52,25 @@ async function groupSizes() {
   return map;
 }
 
+
+// ---------- Acompanhamento do rotador (entradas e saídas) ----------
+const dayKey = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const startOfDay = (ms) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
+function groupFlow(groupIds, from) {
+  const ids = [...new Set(groupIds)];
+  const empty = { porGrupo: new Map(), porDia: new Map(), entrou: 0, saiu: 0 };
+  if (!ids.length) return empty;
+  const rows = db.prepare(`SELECT group_id, action, at FROM group_events WHERE at>=? AND group_id IN (${ids.map(() => '?').join(',')})`).all(from, ...ids);
+  for (const r of rows) {
+    const g = empty.porGrupo.get(r.group_id) || { entrou: 0, saiu: 0 };
+    const d = empty.porDia.get(dayKey(r.at)) || { entrou: 0, saiu: 0 };
+    g[r.action]++; d[r.action]++; empty[r.action]++;
+    empty.porGrupo.set(r.group_id, g); empty.porDia.set(dayKey(r.at), d);
+  }
+  return empty;
+}
+const saldo = (n) => `<b class="${n > 0 ? 'ok' : n < 0 ? 'bad' : ''}">${n > 0 ? '+' : ''}${n}</b>`;
+
 module.exports = (r) => {
   // ---------- Vitrine (configuração) ----------
   r.get('/vitrine', (ctx) => {
@@ -201,6 +220,9 @@ module.exports = (r) => {
           <form method="post" action="/rotador/${x.id}/alternar"><button class="small sec">${x.active ? 'Pausar' : 'Ativar'}</button></form>
           <form method="post" action="/rotador/${x.id}/excluir" onsubmit="return confirm('Excluir? O link para de funcionar.')"><button class="small danger">Excluir</button></form></div></div>
           <p>Link: <a href="${esc(baseUrl(ctx))}/r/${esc(x.slug)}" target="_blank">${esc(baseUrl(ctx))}/r/${esc(x.slug)}</a> · ${visits} visitas em 7 dias</p>
+          ${(() => { const f = groupFlow(gs.map((g) => g.id), startOfDay(Date.now()));
+            return `<p class="row">Hoje: <b>${f.entrou}</b> entraram · <b>${f.saiu}</b> saíram · saldo ${saldo(f.entrou - f.saiu)}
+              <a class="btn small sec" href="/rotador/${x.id}/acompanhamento">📊 Acompanhamento</a></p>`; })()}
           <table>${gs.map((g) => `<tr><td>${esc(g.name)}</td><td>${sizes.has(g.id) ? `${sizes.get(g.id)} / ${g.limit}` : '?'}</td><td>${g.invite_url ? '✅ convite ok' : '<span class="bad">sem link de convite</span>'}</td></tr>`).join('')}</table></div>`;
       }).join('')}`);
   });
@@ -225,6 +247,49 @@ module.exports = (r) => {
   r.post('/rotador/:id', (ctx) => saveRot(ctx, Number(ctx.params.id)));
   r.post('/rotador/:id/alternar', (ctx) => { db.prepare('UPDATE rotators SET active=1-active WHERE id=?').run(Number(ctx.params.id)); ctx.back('/rotador', 'Salvo.'); });
   r.post('/rotador/:id/excluir', (ctx) => { db.prepare('DELETE FROM rotators WHERE id=?').run(Number(ctx.params.id)); ctx.back('/rotador', 'Excluído.'); });
+
+  r.get('/rotador/:id/acompanhamento', async (ctx) => {
+    const x = db.prepare('SELECT * FROM rotators WHERE id=?').get(Number(ctx.params.id));
+    if (!x) return ctx.back('/rotador', 'Rotador não encontrado.', true);
+    const gs = parse(x.groups, []);
+    const dias = [1, 7, 30, 90].includes(Number(ctx.url.searchParams.get('dias'))) ? Number(ctx.url.searchParams.get('dias')) : 7;
+    const grupo = ctx.url.searchParams.get('grupo') || 'todos';
+    const sel = grupo === 'todos' ? gs : gs.filter((g) => g.id === grupo);
+    const from = startOfDay(Date.now() - (dias - 1) * 86400000);
+    const f = groupFlow(sel.map((g) => g.id), from);
+    const sizes = await groupSizes();
+    const membros = sel.reduce((n, g) => n + (sizes.get(g.id) || 0), 0);
+    const first = db.prepare('SELECT MIN(at) t FROM group_events').get().t;
+    // gráfico por dia: entradas (verde) e saídas (vermelho) lado a lado
+    const days = [];
+    for (let i = dias - 1; i >= 0; i--) { const t = startOfDay(Date.now() - i * 86400000); days.push([t, f.porDia.get(dayKey(t)) || { entrou: 0, saiu: 0 }]); }
+    const max = Math.max(1, ...days.map(([, d]) => Math.max(d.entrou, d.saiu)));
+    const bar = (n, color) => `<div title="${n}" style="flex:1;background:${color};border-radius:3px 3px 0 0;height:${Math.round((n / max) * 110)}px;min-height:${n ? 2 : 0}px"></div>`;
+    const label = (t) => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+    const chart = dias === 1 ? '' : `<div class="card"><h2>Por dia</h2>
+      <div style="display:flex;align-items:flex-end;gap:${dias > 30 ? 1 : 4}px;height:130px">${days.map(([t, d], i) => `<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%" title="${label(t)}: ${d.entrou} entraram, ${d.saiu} saíram"><div style="display:flex;align-items:flex-end;gap:1px;height:110px">${bar(d.entrou, '#2e7d32')}${bar(d.saiu, '#c62828')}</div>${dias <= 7 || i % Math.ceil(dias / 10) === 0 ? `<small style="font-size:10px;text-align:center">${label(t)}</small>` : '<small style="font-size:10px">&nbsp;</small>'}</div>`).join('')}</div>
+      <p class="muted"><span style="color:#2e7d32">■</span> entraram &nbsp; <span style="color:#c62828">■</span> saíram</p></div>`;
+    const periodo = (n, t) => `<a class="btn small ${n === dias ? '' : 'sec'}" href="?dias=${n}&grupo=${encodeURIComponent(grupo)}">${t}</a>`;
+    ctx.page('Rotador', '/rotador', `<h1>Acompanhamento · ${esc(x.name)}</h1>
+      <p><a href="/rotador">← Voltar ao rotador</a></p>
+      <div class="card"><form method="get" class="row" style="align-items:flex-end">
+        <div class="row">${periodo(1, 'Hoje')}${periodo(7, '7 dias')}${periodo(30, '30 dias')}${periodo(90, '90 dias')}</div>
+        <input type="hidden" name="dias" value="${dias}">
+        <label style="margin:0">Grupo <select name="grupo" onchange="this.form.submit()"><option value="todos">Todos os grupos (total)</option>${gs.map((g) => `<option value="${esc(g.id)}"${g.id === grupo ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>
+      </form></div>
+      <div class="grid">
+        <div class="card"><small class="muted">Entraram</small><h2 style="margin:4px 0">${f.entrou}</h2></div>
+        <div class="card"><small class="muted">Saíram</small><h2 style="margin:4px 0">${f.saiu}</h2></div>
+        <div class="card"><small class="muted">Saldo</small><h2 style="margin:4px 0">${saldo(f.entrou - f.saiu)}</h2></div>
+        <div class="card"><small class="muted">Membros agora</small><h2 style="margin:4px 0">${membros}</h2></div>
+      </div>
+      ${chart}
+      <div class="card"><h2>Por grupo</h2><table><tr><th>Grupo</th><th>Entraram</th><th>Saíram</th><th>Saldo</th><th>Membros</th></tr>
+        ${sel.map((g) => { const n = f.porGrupo.get(g.id) || { entrou: 0, saiu: 0 };
+          return `<tr><td><a href="?dias=${dias}&grupo=${encodeURIComponent(g.id)}">${esc(g.name)}</a></td><td>${n.entrou}</td><td>${n.saiu}</td><td>${saldo(n.entrou - n.saiu)}</td><td>${sizes.has(g.id) ? sizes.get(g.id) : '?'}</td></tr>`; }).join('')}
+        ${sel.length > 1 ? `<tr><td><b>Total</b></td><td><b>${f.entrou}</b></td><td><b>${f.saiu}</b></td><td>${saldo(f.entrou - f.saiu)}</td><td><b>${membros}</b></td></tr>` : ''}</table></div>
+      <p class="muted">Conta quem entra ou sai pelos avisos que o WhatsApp manda ao seu número (precisa estar no grupo e conectado; o que acontecer com ele desconectado não entra). ${first ? `Registrando desde ${when(first)}.` : 'Ainda nenhum registro: os números começam a aparecer a partir de agora.'}</p>`);
+  });
 
   r.get('/r/:slug', async (ctx) => {
     const x = db.prepare('SELECT * FROM rotators WHERE slug=?').get(ctx.params.slug);

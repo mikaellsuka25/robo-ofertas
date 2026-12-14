@@ -112,6 +112,15 @@ async function start(name) {
         setTimeout(inAcc(() => start(name).catch(() => {})), wait);
       }
     }));
+    // entradas e saídas nos grupos (acompanhamento do rotador)
+    sock.ev.on('group-participants.update', inAcc(({ id, participants, action }) => {
+      const act = { add: 'entrou', remove: 'saiu' }[action];
+      if (!act) return;
+      for (const p of participants || []) {
+        try { store.groupEvent(id, act, typeof p === 'string' ? p : (p && (p.phoneNumber || p.id || p.lid))); }
+        catch (err) { store.log('erro', `Entrada/saída no grupo: ${err.message}`); }
+      }
+    }));
     sock.ev.on('messages.upsert', inAcc(({ messages }) => {
       if (!messageHandler) return;
       for (const m of messages) {

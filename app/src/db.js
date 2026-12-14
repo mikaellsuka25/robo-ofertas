@@ -108,6 +108,13 @@ db.exec(`
     active INTEGER DEFAULT 1, created_at INTEGER
   );
 
+  -- Entradas e saídas de participantes nos grupos (acompanhamento do rotador)
+  CREATE TABLE IF NOT EXISTS group_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, group_id TEXT, action TEXT, -- entrou | saiu
+    who TEXT, at INTEGER                                           -- who: código curto, não o número
+  );
+  CREATE INDEX IF NOT EXISTS idx_group_events ON group_events(group_id, at);
+
   -- Cliques (vitrine, links rastreados, rotador)
   CREATE TABLE IF NOT EXISTS clicks (
     id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, ref TEXT, at INTEGER, ua TEXT
@@ -301,6 +308,17 @@ function log(level, msg) {
   } catch {}
 }
 
+// Registra entrada/saída de alguém num grupo. Vários números no mesmo grupo recebem o mesmo
+// aviso: o mesmo evento em menos de 2 minutos conta uma vez só.
+function groupEvent(groupId, action, participant, at = Date.now()) {
+  if (!groupId || !participant || !['entrou', 'saiu'].includes(action)) return false;
+  const who = require('node:crypto').createHash('sha1').update(String(participant)).digest('hex').slice(0, 12);
+  const dup = db.prepare('SELECT 1 FROM group_events WHERE group_id=? AND who=? AND action=? AND at>?').get(groupId, who, action, at - 120000);
+  if (dup) return false;
+  db.prepare('INSERT INTO group_events(group_id,action,who,at) VALUES(?,?,?,?)').run(groupId, action, who, at);
+  return true;
+}
+
 // Endereço público das páginas (vitrine, gerador, rotador) da conta atual
 function publicBase() {
   const acc = contas.current();
@@ -310,7 +328,7 @@ function publicBase() {
 }
 
 const exported = {
-  db, get, set, all, num, log, parse, DEFAULTS, DEFAULT_TEMPLATE, publicBase, contas,
+  db, get, set, all, num, log, parse, groupEvent, DEFAULTS, DEFAULT_TEMPLATE, publicBase, contas,
   AUTOMATION_DEFAULTS, AUTOMATION_TYPES, automationConfig, getAutomation, listAutomations, saveAutomation,
 };
 // Uma vez só: a chave de IA e o endereço público do dono passam a valer para o sistema todo
