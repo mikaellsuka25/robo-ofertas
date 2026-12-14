@@ -114,6 +114,34 @@ test('grupos: "Salvar tudo" grava categoria, Sub-ID, número e ativo de todos de
   store.db.prepare(`DELETE FROM destinations WHERE id IN ('444@g.us','555@g.us')`).run();
 });
 
+test('backup: cópia diária (guarda 7) e download pelo painel', async () => {
+  const fs = require('node:fs'), path = require('node:path'), { execFileSync } = require('node:child_process');
+  const b = require('../src/backup');
+  // 9 cópias antigas falsas: depois da cópia de hoje, ficam só as 7 mais novas
+  fs.mkdirSync(b.DIR, { recursive: true });
+  for (let i = 1; i <= 9; i++) fs.writeFileSync(path.join(b.DIR, `ofertandu-2020-01-0${i}.tgz`), 'x');
+  const file = await b.daily();
+  assert.ok(file && fs.existsSync(file));
+  assert.strictEqual(await b.daily(), null, 'só uma por dia');
+  const names = b.list().map((x) => x.name);
+  assert.strictEqual(names.length, 7);
+  assert.ok(names[0].startsWith('ofertandu-20') && !names.includes('ofertandu-2020-01-01.tgz'));
+  const inside = execFileSync('tar', ['tzf', file]).toString();
+  assert.match(inside, /contas\.db/);
+  assert.match(inside, /robo\.db/);
+  assert.ok(!/backups\//.test(inside), 'não copia as próprias cópias');
+  let r = await get('/admin/sistema');
+  assert.match(await r.text(), /Baixar backup agora/);
+  r = await get('/admin/sistema/backup');
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(r.headers.get('content-type'), 'application/gzip');
+  const buf = Buffer.from(await r.arrayBuffer());
+  assert.ok(buf.length > 100 && buf[0] === 0x1f && buf[1] === 0x8b, 'é um .tgz');
+  r = await fetch(P + '/admin/sistema/backup', { redirect: 'manual' });
+  assert.notStrictEqual(r.status, 200, 'sem login não baixa');
+  for (const x of b.list()) fs.unlinkSync(path.join(b.DIR, x.name));
+});
+
 test('criar automação de promoção pelo formulário', async () => {
   await post('/grupos/cadastrar', [['inst', 'robo'], ['g', '222@g.us|Achadinhos|200']]);
   const r = await post('/automacoes/nova', [['type', 'promo'], ['name', 'Meus links'], ['origin', '999@g.us'], ['dest', '222@g.us'],

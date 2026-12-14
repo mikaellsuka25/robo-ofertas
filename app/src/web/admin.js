@@ -126,7 +126,19 @@ module.exports = (r) => {
       <div class="card"><h2>Endereço do sistema</h2>
         <p class="muted">O endereço onde o Ofertandu está no ar (ex.: <code>https://ofertandu.com.br</code>). Ele monta os links da Vitrine, do Gerador e do Rotador de cada cliente.</p>
         ${field('public_url', 'Endereço', contas.mget('public_url'), { attrs: 'placeholder="https://ofertandu.com.br"' })}</div>
-      <p><button>Salvar</button></p></form>`);
+      <p><button>Salvar</button></p></form>
+      ${(() => { const b = require('../backup'); const items = b.list();
+        const mb = (n) => `${(n / 1048576).toFixed(1).replace('.', ',')} MB`;
+        return `<div class="card"><h2>Backup</h2>
+        <p class="muted">Todo dia o robô guarda uma cópia de tudo (contas, grupos, automações, filas e a conexão do WhatsApp) e mantém as ${b.KEEP} últimas aqui no servidor. Para ficar protegido mesmo se o servidor sumir, baixe uma cópia de vez em quando e guarde no seu computador ou no Google Drive.</p>
+        <p><a class="btn" href="/admin/sistema/backup">⬇️ Baixar backup agora</a></p>
+        ${items.length ? `<table><tr><th>Cópias no servidor</th><th>Tamanho</th></tr>${items.map((x) => `<tr><td>${x.name.replace(/^ofertandu-|\.tgz$/g, '').split('-').reverse().join('/')}</td><td>${mb(x.size)}</td></tr>`).join('')}</table>` : '<p class="muted">A primeira cópia automática sai alguns minutos depois que o robô liga.</p>'}
+        <small>O arquivo tem as sessões do WhatsApp e as chaves da Shopee: guarde em lugar seguro e não mande para ninguém.</small></div>`; })()}`);
+  }, { admin: true });
+
+  r.get('/admin/sistema/backup', (ctx) => {
+    require('../db').log('info', 'Backup baixado pelo painel.');
+    require('../backup').stream(ctx.res);
   }, { admin: true });
 
   r.post('/admin/sistema', async (ctx) => {

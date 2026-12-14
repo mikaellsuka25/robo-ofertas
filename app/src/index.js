@@ -8,6 +8,7 @@ const dispatch = require('./dispatch');
 server.start();
 engine.start();
 telegram.start();
+require('./backup').start();
 
 // WhatsApp: as mensagens dos grupos chegam direto para as automações
 wa.onMessage(engine.onWebhook);

@@ -35,15 +35,23 @@ rnd() { tr -dc 'A-Za-z0-9' </dev/urandom | head -c "$1" || true; }
 getv() { [ -f .env ] && grep "^$1=" .env | head -1 | cut -d= -f2- || true; }
 PANEL_PASSWORD="$(getv PANEL_PASSWORD)"; PANEL_PASSWORD="${PANEL_PASSWORD:-$(rnd 10)}"
 EVO_KEY="$(getv EVOLUTION_API_KEY)"; EVO_KEY="${EVO_KEY:-$(rnd 32)}"
-cat > .env <<EOF2
-PANEL_PASSWORD=$PANEL_PASSWORD
-EVOLUTION_API_KEY=$EVO_KEY
-AUTHENTICATION_API_KEY=$EVO_KEY
-EOF2
+# completa o .env sem apagar o que já existe (domínio, cadeado e outros ajustes continuam)
+touch .env
+addv() { grep -q "^$1=" .env || printf '%s=%s\n' "$1" "$2" >> .env; }
+[ -z "$(tail -c1 .env)" ] || echo >> .env
+addv PANEL_PASSWORD "$PANEL_PASSWORD"
+addv EVOLUTION_API_KEY "$EVO_KEY"
+addv AUTHENTICATION_API_KEY "$EVO_KEY"
 chmod 600 .env
 PANEL_PASSWORD="$(grep '^PANEL_PASSWORD=' .env | cut -d= -f2-)"
 
-if command -v ufw >/dev/null 2>&1 && ufw status | grep -q active; then ufw allow 80/tcp >/dev/null; fi
+if command -v ufw >/dev/null 2>&1 && ufw status | grep -q active; then ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; fi
+
+# proteção contra quem tenta adivinhar a senha do servidor (bloqueia o IP depois de várias tentativas)
+if ! command -v fail2ban-client >/dev/null 2>&1; then
+  (apt-get update -y >/dev/null 2>&1 && DEBIAN_FRONTEND=noninteractive apt-get install -y fail2ban >/dev/null 2>&1) || true
+fi
+systemctl enable --now fail2ban >/dev/null 2>&1 || true
 
 say "4/4 Ligando tudo (a primeira vez leva uns 3 a 5 minutos)"
 docker compose up -d --build --remove-orphans
@@ -57,7 +65,9 @@ EOF3
 fi
 
 IP="$(curl -fsS -4 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')"
+DOMAIN="$(getv DOMAIN)"
+if [ -n "$DOMAIN" ] && grep -q '^COMPOSE_FILE=.*https' .env; then URL="https://$DOMAIN"; else URL="http://$IP"; fi
 printf '\n\033[1;32m✅ Pronto!\033[0m\n\n'
-printf '   Abra no navegador:  \033[1mhttp://%s\033[0m\n' "$IP"
+printf '   Abra no navegador:  \033[1m%s\033[0m\n' "$URL"
 printf '   Senha do painel:    \033[1m%s\033[0m\n\n' "$PANEL_PASSWORD"
 printf '   Anote a senha. Para ver de novo: cat %s/.env\n\n' "$DIR"

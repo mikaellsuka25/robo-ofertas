@@ -1,6 +1,6 @@
 FROM node:22-alpine
 ENV NODE_ENV=production TZ=America/Sao_Paulo DATA_DIR=/data
-RUN apk add --no-cache tzdata font-dejavu fontconfig
+RUN apk add --no-cache tzdata font-dejavu fontconfig tar
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
