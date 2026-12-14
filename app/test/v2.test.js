@@ -107,6 +107,24 @@ test('números: se o escolhido cair, outro assume; alternada reveza; dividida re
   store.set('instance_mode', 'automacao');
 });
 
+test('sub-ID por grupo: cada grupo com Sub-ID recebe o próprio link de afiliado', async () => {
+  const products = require('../src/products');
+  const p = await products.fromLink('https://shopee.com.br/product/777/661', { source: 'monitor', subId: 'monitor' });
+  assert.ok(p.link && p.origin_url);
+  store.db.prepare(`UPDATE destinations SET sub_id='GrupoVIP' WHERE id='111@g.us'`).run();
+  const before = F.state.sent.length;
+  const item = dispatch.enqueue({ product_id: p.id, payload: { dest: ['111@g.us', '222@g.us'], media: 'preview', fast: true } });
+  const res = await dispatch.sendItem(item);
+  assert.strictEqual(res.sent, 2);
+  const s = sentSince(before);
+  const vip = s.find((x) => x.to === '111@g.us'), outro = s.find((x) => x.to === '222@g.us');
+  const txt = (x) => x.body.text || x.body.caption || '';
+  assert.match(txt(vip), /sub=GrupoVIP,monitor/, 'grupo com Sub-ID: link próprio');
+  assert.ok(!/GrupoVIP/.test(txt(outro)) && txt(outro).includes(p.link), 'grupo sem Sub-ID: link normal');
+  assert.match(vip.opts.card.url, /sub=GrupoVIP/, 'a prévia do link também usa o link do grupo');
+  store.db.prepare(`UPDATE destinations SET sub_id=NULL WHERE id='111@g.us'`).run();
+});
+
 test('falha em um grupo tenta pelo outro número antes de desistir', async () => {
   F.state.failFor.add('222@g.us');
   const item = dispatch.enqueue({ payload: { text: 'Teste https://s.shopee.com.br/x', dest: ['111@g.us', '222@g.us'], fast: true } });

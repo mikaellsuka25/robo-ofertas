@@ -131,12 +131,14 @@ module.exports = (r) => {
         ${dests.map((d) => `<tr><td><b>${esc(d.name)}</b><br><small>${d.channel === 'telegram' ? '✈️ Telegram' : '💬 WhatsApp'}${d.size ? ` · ${d.size} pessoas` : ''}${d.active ? '' : ' · <span class="bad">desativado</span>'}</small></td>
           <td colspan="3"><form method="post" action="/grupos/${encodeURIComponent(d.id)}/salvar" class="row">
             <input name="category" list="cats" value="${esc(d.category || '')}" placeholder="sem categoria" style="max-width:170px">
+            <input name="sub_id" value="${esc(d.sub_id || '')}" placeholder="Sub-ID (opcional)" maxlength="50" pattern="[A-Za-z0-9]*" title="Só letras e números, sem espaço" style="max-width:150px">
             ${d.channel === 'telegram' ? '<span class="muted" style="min-width:150px">bot do Telegram</span>' : `<select name="instance" style="max-width:170px">${instOpts.map(([v, l]) => `<option value="${esc(v)}" ${v === d.instance ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`}
             <label class="chk" style="border:0"><input type="checkbox" name="active" value="1" ${d.active ? 'checked' : ''}>ativo</label>
             <button class="small sec">Salvar</button></form>
             <form method="post" action="/grupos/${encodeURIComponent(d.id)}/remover" onsubmit="return confirm('Remover este destino?')" style="margin-top:4px"><button class="small danger">Remover</button></form></td></tr>`).join('') || '<tr><td colspan="4" class="muted">Nenhum destino ainda.</td></tr>'}
         </table>
-        <small>Categorias juntam vários grupos (WhatsApp e Telegram). Nas automações, você pode marcar uma categoria em vez de cada grupo.</small></div>`);
+        <small>Categorias juntam vários grupos (WhatsApp e Telegram). Nas automações, você pode marcar uma categoria em vez de cada grupo.<br>
+        <b>Sub-ID:</b> etiqueta da Shopee (só letras e números) para saber de qual grupo veio cada clique e venda. Cada grupo com Sub-ID recebe o próprio link; aparece como Sub_id1 nos relatórios do painel de afiliados da Shopee.</small></div>`);
   });
 
   r.post('/grupos/cadastrar', (ctx) => {
@@ -166,8 +168,9 @@ module.exports = (r) => {
     const id = decodeURIComponent(ctx.params.id);
     const d = db.prepare('SELECT * FROM destinations WHERE id=?').get(id);
     if (!d) return ctx.back('/grupos', 'Destino não encontrado.', true);
-    db.prepare('UPDATE destinations SET category=?, instance=?, active=? WHERE id=?')
-      .run(String(ctx.form.category || '').trim().slice(0, 40), ctx.form.instance || d.instance, ctx.form.active ? 1 : 0, id);
+    db.prepare('UPDATE destinations SET category=?, instance=?, active=?, sub_id=? WHERE id=?')
+      .run(String(ctx.form.category || '').trim().slice(0, 40), ctx.form.instance || d.instance, ctx.form.active ? 1 : 0,
+        String(ctx.form.sub_id || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 50) || null, id);
     ctx.back('/grupos', 'Salvo.');
   });
   r.post('/grupos/:id/remover', (ctx) => {

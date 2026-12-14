@@ -125,6 +125,9 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS seen_messages (id TEXT PRIMARY KEY, at INTEGER);
 `);
 
+  // Sub-ID da Shopee por grupo de destino (aparece nos relatórios de cliques e vendas)
+  try { db.exec('ALTER TABLE destinations ADD COLUMN sub_id TEXT'); } catch {}
+
   // Se o robô reiniciou no meio de um envio, a mensagem volta para a fila
   db.exec(`UPDATE queue SET status='pending' WHERE status='sending'`);
 }

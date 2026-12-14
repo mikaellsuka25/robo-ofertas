@@ -156,6 +156,24 @@ async function sendItem(item, { automation } = {}) {
     let image = msg.image;
     if (image && !msg.raw_image) image = await images.prepare(image, msg.image_style);
 
+    // Sub-ID por grupo: cada grupo com Sub-ID recebe o próprio link de afiliado (gerado uma vez por oferta)
+    const subLinks = new Map();
+    const cleanSub = (v) => String(v || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 50);
+    const msgFor = async (d) => {
+      const sub = cleanSub(d.sub_id), p = msg.product;
+      if (!sub || !p || !p.link || !p.origin_url || (p.store && p.store !== 'shopee')) return msg;
+      if (!subLinks.has(sub)) {
+        let link = null;
+        try { link = await require('./shopee').shortLink(p.origin_url, [sub, cleanSub(p.source) || 'robo']); }
+        catch (err) { log('erro', `Sub-ID ${sub} (${d.name}): ${err.message}. Saiu o link normal.`); }
+        subLinks.set(sub, link);
+      }
+      const link = subLinks.get(sub);
+      if (!link || link === p.link) return msg;
+      const swap = (v) => (typeof v === 'string' ? v.split(p.link).join(link) : v);
+      return { ...msg, text: swap(msg.text), card: msg.card ? { ...msg.card, url: swap(msg.card.url) } : msg.card, link };
+    };
+
     const results = [];
     const record = (d, instance, ok, error) => {
       results.push(ok);
@@ -175,15 +193,16 @@ async function sendItem(item, { automation } = {}) {
     await Promise.all(plan.map(async ({ instance, dests: list }) => {
       for (let i = 0; i < list.length; i++) {
         const d = list[i];
+        const m = await msgFor(d);
         try {
-          const r = await wa.send(instance, d.id, { text: msg.text, image, preview: msg.preview, card: msg.card, mentionAll: msg.mention_all });
+          const r = await wa.send(instance, d.id, { text: m.text, image, preview: m.preview, card: m.card, mentionAll: m.mention_all });
           markOwn(instance, r);
           record(d, instance, true);
         } catch (err) {
           // tenta outro número conectado antes de desistir
           let sent = false;
           for (const other of (await openInstances()).filter((x) => x !== instance)) {
-            try { markOwn(other, await wa.send(other, d.id, { text: msg.text, image, preview: msg.preview, card: msg.card, mentionAll: msg.mention_all })); record(d, other, true); sent = true; break; } catch {}
+            try { markOwn(other, await wa.send(other, d.id, { text: m.text, image, preview: m.preview, card: m.card, mentionAll: m.mention_all })); record(d, other, true); sent = true; break; } catch {}
           }
           if (!sent) record(d, instance, false, err.message);
         }
@@ -194,7 +213,8 @@ async function sendItem(item, { automation } = {}) {
     // Telegram
     for (const d of dests.filter((x) => x.channel === 'telegram')) {
       try {
-        await tg.send(d.id.replace(/^tg:/, ''), { text: msg.text, image, preview: msg.preview });
+        const m = await msgFor(d);
+        await tg.send(d.id.replace(/^tg:/, ''), { text: m.text, image, preview: m.preview });
         record(d, 'telegram', true);
       } catch (err) { record(d, 'telegram', false, err.message); }
     }
